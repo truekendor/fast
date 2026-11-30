@@ -63,7 +63,7 @@ impl TestPositionsScreen {
     }
 
     /// Reads and parses a file in the background.
-    pub(super) fn load(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub(crate) fn load(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if self.running() {
             return;
         }

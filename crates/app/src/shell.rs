@@ -40,6 +40,7 @@ use self::{
 
 mod actions;
 mod chrome;
+mod imports;
 mod session;
 mod tab_bar;
 mod tabs;
@@ -629,8 +630,6 @@ impl Workspace {
     }
 }
 
-impl Workspace {}
-
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.watch_tabs(cx);
@@ -688,14 +687,21 @@ impl Render for Workspace {
                     .children(path_bar)
                     .child(
                         div()
+                            .id("workspace-content")
                             .relative()
                             .flex_1()
                             .min_h_0()
                             .w_full()
                             .child(body)
+                            .on_drop(cx.listener(
+                                |workspace, files: &gpui::ExternalPaths, window, cx| {
+                                    workspace.drop_files(files.paths().to_vec(), window, cx);
+                                },
+                            ))
                             .when(self.new_tab_menu_open, |area| {
                                 area.child(self.new_tab_picker(cx))
-                            }),
+                            })
+                            .child(deferred(imports::file_drop_overlay()).with_priority(4)),
                     ),
             )
             .size_full()
