@@ -95,6 +95,7 @@ impl AnalyseScreen {
             .px(px(16.))
             .gap(px(4.))
             .border_b_as(T.border)
+            .child(self.pane_grip(crate::config::AnalysePane::Engines, cx))
             .child(section_label("Engines"))
             .child(div().flex_1())
             .child(
@@ -549,13 +550,11 @@ impl AnalyseScreen {
                         )
                     })
                     .child(
+                        // Plain text under its caption, like the other figures in the row.
                         mono(row.score.map_or_else(|| "—".to_owned(), Score::display))
                             .col_w(COL_EVAL)
-                            .py(px(2.))
-                            .rounded(px(4.))
-                            .bg(rgb(T.surface_2))
-                            .text_center()
                             .whitespace_nowrap()
+                            .font_weight(FontWeight::SEMIBOLD)
                             .text_as(12., T.fg),
                     )
                     .when(self.show_wdl, |el| {

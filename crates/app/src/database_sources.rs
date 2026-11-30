@@ -135,11 +135,18 @@ fn import_path(
         ))
     };
     let mut file = File::open(path)?;
-    let mut magic = [0; 4];
+    let mut magic = [0; 6];
     let read = file.read(&mut magic)?;
     file.rewind()?;
     let name = name.split('?').next().unwrap_or(name).to_ascii_lowercase();
-    if name.ends_with(".zip") || (read == 4 && magic == *b"PK\x03\x04") {
+    if name.ends_with(".7z") || (read == 6 && magic == *b"7z\xbc\xaf\x27\x1c") {
+        import_7z(file, target, options, control, &report)?;
+    } else if name.ends_with(".zst") || (read >= 4 && magic[..4] == [0x28, 0xb5, 0x2f, 0xfd]) {
+        let mut decoder = zstd::stream::read::Decoder::new(file)?;
+        // Large dumps such as Lichess' are compressed with long-distance matching.
+        decoder.window_log_max(31)?;
+        import_games(target, decoder, options, control, report)?;
+    } else if name.ends_with(".zip") || (read >= 4 && magic[..4] == *b"PK\x03\x04") {
         let mut zip = zip::ZipArchive::new(file)?;
         let mut found = false;
         for index in 0..zip.len() {
@@ -162,9 +169,45 @@ fn import_path(
     } else if name.ends_with(".pgn") || name.starts_with("https://") {
         import_games(target, file, options, control, report)?;
     } else {
-        bail!("Choose a PGN, PGN.gz, ZIP or Fast SQLite database");
+        bail!("Choose a PGN, PGN.gz, PGN.zst, ZIP, 7z or Fast SQLite database");
     }
     ensure!(!control.is_cancelled(), "Cancelled");
+    Ok(())
+}
+
+/// Imports every PGN inside a 7z archive, stopping at the first error.
+fn import_7z(
+    file: File,
+    target: &Path,
+    options: &ImportOptions,
+    control: &ImportControl,
+    report: &impl Fn(db::ImportProgress),
+) -> Result<()> {
+    let mut archive = sevenz_rust2::ArchiveReader::new(file, sevenz_rust2::Password::empty())?;
+    let mut found = false;
+    let mut failure = None;
+    archive.for_each_entries_with_decision(|entry, reader| {
+        if control.is_cancelled() {
+            return Ok(sevenz_rust2::EntryDecision::Stop);
+        }
+        if entry.is_directory() || !entry.name().to_ascii_lowercase().ends_with(".pgn") {
+            return Ok(sevenz_rust2::EntryDecision::Continue);
+        }
+        found = true;
+        // The archive library wants its own error type, so keep ours and stop.
+        match import_games(target, reader, options, control, report) {
+            Ok(_) => Ok(sevenz_rust2::EntryDecision::Continue),
+            Err(err) => {
+                failure = Some(err);
+                Ok(sevenz_rust2::EntryDecision::Stop)
+            }
+        }
+    })?;
+    if let Some(err) = failure {
+        return Err(err.into());
+    }
+    ensure!(!control.is_cancelled(), "Cancelled");
+    ensure!(found, "The archive contains no PGN files");
     Ok(())
 }
 
@@ -208,21 +251,6 @@ pub fn install(
             (path, name)
         }
         Source::Web(url) => {
-            downloaded = download(&url, control, &progress)?;
-            (downloaded.path().to_owned(), url)
-        }
-        Source::Twic => {
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .https_only(true)
-                .timeout_global(Some(Duration::from_secs(30)))
-                .build()
-                .into();
-            let html = agent
-                .get("https://theweekinchess.com/twic")
-                .call()?
-                .body_mut()
-                .read_to_string()?;
-            let url = latest_twic(&html)?;
             downloaded = download(&url, control, &progress)?;
             (downloaded.path().to_owned(), url)
         }
@@ -341,7 +369,7 @@ mod tests {
         assert!(latest_twic("no downloads").is_err());
     }
 
-    /// Compressed imports keep PGN annotations and never publish invalid or cancelled collections.
+    /// Zip, gzip, zstd and 7z imports keep PGN annotations and never publish invalid or cancelled collections.
     #[test]
     fn imports_archives_and_rejects_invalid_sources() {
         let dir = tempfile::tempdir().unwrap();
@@ -359,13 +387,24 @@ mod tests {
         );
         gzip.write_all(pgn).unwrap();
         gzip.finish().unwrap();
+        let zstd_path = dir.path().join("games.pgn.zst");
+        std::fs::write(&zstd_path, zstd::encode_all(&pgn[..], 3).unwrap()).unwrap();
+        let sevenz_path = dir.path().join("games.7z");
+        let mut sevenz = sevenz_rust2::ArchiveWriter::create(&sevenz_path).unwrap();
+        sevenz
+            .push_archive_entry(
+                sevenz_rust2::ArchiveEntry::new_file("nested/games.pgn"),
+                Some(&pgn[..]),
+            )
+            .unwrap();
+        sevenz.finish().unwrap();
         let target = dir.path().join("databases");
         let options = ImportOptions {
             keep_annotations: true,
             ..Default::default()
         };
         let control = ImportControl::default();
-        for source in [zip_path, gzip_path] {
+        for source in [zip_path, gzip_path, zstd_path, sevenz_path] {
             let path = install(
                 &target,
                 Source::Local(source),
@@ -407,7 +446,7 @@ mod tests {
                 .filter_map(|entry| entry.ok())
                 .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "sqlite"))
                 .count(),
-            2
+            4
         );
     }
 

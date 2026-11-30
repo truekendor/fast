@@ -4,6 +4,22 @@ Settings › Changelog shows this file. Describe the finished changes since each
 
 ## 0.1.4
 
+- Analyse: while dragging a panel, every other panel takes the drop, above it from its top half and below it from its bottom half, and the drop areas are larger.
+- Analyse: the Explorer shows up to ten moves and scrolls with a scrollbar past that, keeping its headings and total in place.
+- Analyse: every panel, including the moves and the game review, can be dragged left of the board, under it or beside it.
+- Analyse: the board can be dragged wider, leaving the panels beside it narrower than before.
+- The mode switch in the top bar ends with a + that opens the new tab picker, including Tournament and Test positions.
+- Analyse: the moves can be dragged by their grip from the left of the board into the column beside it, and back.
+- Analyse: clicking a move in a folded engine line opens the line and previews from that move, without expanding it first.
+- Analyse: the evaluation in each engine line is plain text under its caption instead of sitting in a box.
+- Analyse: the Explorer's moves are plain text with a hover highlight instead of boxed buttons.
+- Analyse: the Explorer's result bars only print a percentage where it fits, so narrow panels no longer show overlapping numbers.
+- Analyse: once a line ends by repetition, the move rules, mate or stalemate, the Explorer says so instead of offering the repeating move again and again.
+- Database: Add database › Web shows the chosen file's download size before you download it, or says when the server does not give one.
+- Settings: add, rename and delete the position note tags in Settings › Analysis. Renaming a tag also renames it in saved notes.
+- Database: Add database › Web offers free collections to download: The Week in Chess, Lichess Elite, Lichess broadcasts, PGN Mentor, TCEC and CCRL 40/15, each with a list of its files.
+- Database: imports read PGN.zst and 7z archives as well as PGN, PGN.gz and ZIP.
+- Analyse: with no database, the Explorer now says to import a PGN on the Database screen instead of pointing to Settings › Databases, which has no way to add one.
 - Analyse: screenshot recognition uses grayscale cells to match the web classifier's input.
 
 - Analyse: the manual screenshot selection button reads “Extract position”.

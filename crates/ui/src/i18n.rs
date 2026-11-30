@@ -215,6 +215,7 @@ pub fn translate(language: Language, text: &str) -> &str {
             "Open" => "Öffnen",
             "Save" => "Speichern",
             "Delete" => "Löschen",
+            "Rename" => "Umbenennen",
             "Remove" => "Entfernen",
             "Could not remove database" => "Datenbank konnte nicht entfernt werden",
             "Add" => "Hinzufügen",
@@ -395,7 +396,9 @@ pub fn translate(language: Language, text: &str) -> &str {
             "Add database" => "Datenbank hinzufügen",
             "Manage database" => "Datenbank verwalten",
             "Database name" => "Datenbankname",
-            "PGN, PGN.gz, ZIP or Fast SQLite file" => "PGN-, PGN.gz-, ZIP- oder Fast-SQLite-Datei",
+            "PGN, PGN.gz, PGN.zst, ZIP, 7z or Fast SQLite file" => {
+                "PGN-, PGN.gz-, PGN.zst-, ZIP-, 7z- oder Fast-SQLite-Datei"
+            }
             "Player to replace" => "Zu ersetzender Spieler",
             "Player to keep" => "Zu behaltender Spieler",
             "Enter a name and a source." => "Einen Namen und eine Quelle eingeben.",
@@ -405,17 +408,64 @@ pub fn translate(language: Language, text: &str) -> &str {
             "No matching games to remove." => "Keine passenden Partien zum Entfernen.",
             "PGN download URL" => "PGN-Download-URL",
             "Local file" => "Lokale Datei",
-            "Download a PGN, PGN.gz or ZIP file over HTTPS." => {
-                "Eine PGN-, PGN.gz- oder ZIP-Datei über HTTPS herunterladen."
+            "Download a PGN, PGN.gz, PGN.zst, ZIP or 7z file over HTTPS." => {
+                "Eine PGN-, PGN.gz-, PGN.zst-, ZIP- oder 7z-Datei über HTTPS herunterladen."
             }
-            "Import PGN, PGN.gz or ZIP, or copy a Fast SQLite database." => {
-                "PGN, PGN.gz oder ZIP importieren oder eine Fast-SQLite-Datenbank kopieren."
+            "Import PGN, PGN.gz, PGN.zst, ZIP or 7z, or copy a Fast SQLite database." => {
+                "PGN, PGN.gz, PGN.zst, ZIP oder 7z importieren oder eine Fast-SQLite-Datenbank kopieren."
             }
-            "The Week in Chess" => "The Week in Chess",
-            "Download the latest weekly issue. Free for personal use." => {
-                "Die neueste Wochenausgabe herunterladen. Für den privaten Gebrauch kostenlos."
+            "Choose a PGN, PGN.gz, PGN.zst, ZIP, 7z or Fast SQLite database" => {
+                "Eine PGN-, PGN.gz-, PGN.zst-, ZIP-, 7z- oder Fast-SQLite-Datenbank wählen"
             }
-            "Install latest issue" => "Neueste Ausgabe installieren",
+            "Your own URL" => "Eigene URL",
+            "Move the {} panel" => "Bereich {} verschieben",
+            "Drag to move this panel, or press the up and down arrows" => {
+                "Ziehen, um diesen Bereich zu verschieben, oder Pfeil nach oben und unten drücken"
+            }
+            "Drop here to move the panel left of the board" => {
+                "Hier ablegen, um den Bereich links neben das Brett zu legen"
+            }
+            "Drop here to move the panel under the board" => {
+                "Hier ablegen, um den Bereich unter das Brett zu legen"
+            }
+            "Drop here to move the panel beside the board" => {
+                "Hier ablegen, um den Bereich rechts neben das Brett zu legen"
+            }
+            "White wins by checkmate" => "Weiß gewinnt durch Matt",
+            "Black wins by checkmate" => "Schwarz gewinnt durch Matt",
+            "Stalemate: draw" => "Patt: Remis",
+            "Draw by insufficient material" => "Remis durch ungenügendes Material",
+            "Draw by threefold repetition" => "Remis durch dreifache Stellungswiederholung",
+            "Draw by fivefold repetition" => "Remis durch fünffache Stellungswiederholung",
+            "Draw by the fifty-move rule" => "Remis durch die 50-Züge-Regel",
+            "Draw by the seventy-five-move rule" => "Remis durch die 75-Züge-Regel",
+            "Download size" => "Downloadgröße",
+            "Checking…" => "Wird geprüft…",
+            "unknown, the server does not say" => "unbekannt, der Server gibt sie nicht an",
+            "Name (optional)" => "Name (optional)",
+            "Choose a file to download." => "Eine Datei zum Herunterladen wählen.",
+            "Could not load the list of downloads: {}" => {
+                "Liste der Downloads konnte nicht geladen werden: {}"
+            }
+            "No downloads found" => "Keine Downloads gefunden",
+            "Weekly over-the-board games from recent events. Free for personal use." => {
+                "Wöchentliche Brettpartien aktueller Turniere. Für den privaten Gebrauch kostenlos."
+            }
+            "Monthly Lichess games by players rated 2400+ against 2200+, without bullet." => {
+                "Monatliche Lichess-Partien von Spielern ab 2400 gegen Gegner ab 2200, ohne Bullet."
+            }
+            "Monthly over-the-board games relayed on Lichess, from club events to world championships." => {
+                "Monatliche auf Lichess übertragene Brettpartien, vom Vereinsturnier bis zur Weltmeisterschaft."
+            }
+            "Games of one player, opening or event." => {
+                "Partien eines Spielers, einer Eröffnung oder eines Turniers."
+            }
+            "Every game of the Top Chess Engine Championship." => {
+                "Alle Partien der Top Chess Engine Championship."
+            }
+            "Monthly engine games from the CCRL 40/15 rating list." => {
+                "Monatliche Enginepartien der CCRL-40/15-Rangliste."
+            }
             "Use as reference database" => "Als Referenzdatenbank verwenden",
             "Position index ready" => "Stellungsindex bereit",
             "Rebuild structure index" => "Strukturindex neu aufbauen",
@@ -441,8 +491,8 @@ pub fn translate(language: Language, text: &str) -> &str {
             "White wins: {}%, draws: {}%, Black wins: {}%, unfinished: {}%" => {
                 "Weiß gewinnt: {}%, Remis: {}%, Schwarz gewinnt: {}%, unbeendet: {}%"
             }
-            "Add a database in Settings › Databases." => {
-                "Eine Datenbank unter Einstellungen › Datenbanken hinzufügen."
+            "Import a PGN on the Database screen to add a database." => {
+                "Importieren Sie eine PGN-Datei im Bereich Datenbank, um eine Datenbank hinzuzufügen."
             }
             "No games reach this position." => "Keine Partie erreicht diese Stellung.",
             "Could not query database: {}" => "Datenbankabfrage fehlgeschlagen: {}",
@@ -1091,6 +1141,26 @@ pub fn translate(language: Language, text: &str) -> &str {
             "IQP" => "Isolani",
             "Critical" => "Kritisch",
             "Review later" => "Später ansehen",
+            "Note tags" => "Notiz-Tags",
+            "New tag" => "Neuer Tag",
+            "Add tag" => "Tag hinzufügen",
+            "No tags yet." => "Noch keine Tags.",
+            "Enter a tag name." => "Einen Tag-Namen eingeben.",
+            "Tag names cannot contain square brackets." => {
+                "Tag-Namen dürfen keine eckigen Klammern enthalten."
+            }
+            "There is already a tag with this name." => {
+                "Es gibt bereits einen Tag mit diesem Namen."
+            }
+            "Rename the tag here and in the notes that have it" => {
+                "Den Tag hier und in allen Notizen mit diesem Tag umbenennen"
+            }
+            "Remove the tag from this list. Notes keep their text." => {
+                "Den Tag aus dieser Liste entfernen. Notizen behalten ihren Text."
+            }
+            "Tags under the position note in Analyse. A click adds the tag to the note as [name]." => {
+                "Tags unter der Stellungsnotiz in Analyse. Ein Klick fügt den Tag als [Name] in die Notiz ein."
+            }
             "Remove this tag from the note" => "Diesen Tag aus der Notiz entfernen",
             "Add this tag to the note" => "Diesen Tag zur Notiz hinzufügen",
             "Saved to this position in all games" => {

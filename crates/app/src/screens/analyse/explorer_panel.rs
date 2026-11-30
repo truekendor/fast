@@ -42,10 +42,13 @@ impl AnalyseScreen {
                 });
             },
         );
-        let body = match source {
-            ExplorerSource::Database => self.render_database_moves(cx),
-            ExplorerSource::MyGames => self.render_my_games_moves(cx),
-            ExplorerSource::Repertoire => self.render_repertoire_moves(cx),
+        // Databases look moves up by position, so a repeated position would offer the
+        // repeating move forever. Once the line is over by the rules, there are no moves.
+        let body = match (self.tree.game_end(self.current), source) {
+            (Some(end), _) => ui::widgets::note(ui::i18n::t(end.describe())).into_any_element(),
+            (None, ExplorerSource::Database) => self.render_database_moves(cx),
+            (None, ExplorerSource::MyGames) => self.render_my_games_moves(cx),
+            (None, ExplorerSource::Repertoire) => self.render_repertoire_moves(cx),
         };
         panel()
             .rounded_none()
@@ -57,6 +60,7 @@ impl AnalyseScreen {
                     .px(px(16.))
                     .gap(px(8.))
                     .border_b_as(T.border)
+                    .child(self.pane_grip(crate::config::AnalysePane::Explorer, cx))
                     .child(section_label("Explorer").flex_none())
                     .child(div().flex_1())
                     .child(sources),
@@ -97,7 +101,8 @@ impl AnalyseScreen {
                 .child(ui::i18n::tf("Could not query database: {}", &[error]))
                 .into_any_element()
         } else if database.is_none() {
-            ui::widgets::note("Add a database in Settings › Databases.").into_any_element()
+            ui::widgets::note("Import a PGN on the Database screen to add a database.")
+                .into_any_element()
         } else if stats.is_empty() && (!loading || held.is_some()) {
             self.render_out_of_book(cx).into_any_element()
         } else {
@@ -209,10 +214,16 @@ impl AnalyseScreen {
         cx: &mut Context<Self>,
     ) -> ui::widgets::Btn {
         let this = cx.entity();
+        // Flat like the rest of the table: the move reads as data, and the hover
+        // background shows it can be played.
         btn(id, label)
             .mini()
             .mono()
+            .kind(ui::widgets::BtnKind::Ghost)
+            .color(T.fg)
             .w(64.)
+            .left()
+            .pad(4.)
             .disabled(!legal)
             .on_click(this.listen(move |screen, window, cx| {
                 let mut line: Vec<String> = screen
@@ -301,10 +312,26 @@ impl AnalyseScreen {
                             .child(self.games_link((id, index), stat.games, target))
                             .child(mono(format!("{share:.0}%")).text_as(11., T.muted)),
                     )
-                    .child(results_bar(stat))
+                    .child(results_bar(
+                        stat,
+                        self.results_bar_width,
+                        (index == 0).then(|| cx.entity().downgrade()),
+                    ))
                     .child(elo_cell(stat.avg_elo)),
             );
         }
+        // The headings and the total stay put while the rows scroll.
+        let rows = div()
+            .relative()
+            .child(
+                div()
+                    .id(SharedString::from(format!("explorer-rows-{id}")))
+                    .max_h(px(EXPLORER_ROWS_H))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.explorer_scroll)
+                    .child(rows),
+            )
+            .vertical_scrollbar(&self.explorer_scroll);
         let mut table = v_flex().child(header).child(rows);
         if total.games > 0 && stats.len() > 1 {
             table = table.child(
@@ -320,7 +347,7 @@ impl AnalyseScreen {
                             .text_as(12., T.fg_2)
                             .whitespace_nowrap(),
                     )
-                    .child(results_bar(&total))
+                    .child(results_bar(&total, self.results_bar_width, None))
                     .child(div().col_w(56.)),
             );
         }

@@ -49,6 +49,7 @@ mod import;
 mod left;
 mod management;
 mod preview;
+mod public_sources;
 mod query;
 mod review;
 mod table;
@@ -651,7 +652,7 @@ impl DatabaseScreen {
                 ModelEvent::Databases | ModelEvent::Repertoire => {
                     this.apply_filter(cx);
                 }
-                ModelEvent::Engines | ModelEvent::Restored => {}
+                ModelEvent::Engines | ModelEvent::Restored | ModelEvent::Notes => {}
             }),
         );
         subscriptions.push(

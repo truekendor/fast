@@ -105,6 +105,7 @@ mod line_preview;
 mod moves_table;
 mod nav_bar;
 mod online;
+mod pane_layout;
 mod panels;
 mod position_note;
 mod review_card;
@@ -124,8 +125,14 @@ type MenuHandler = Box<dyn Fn(&mut Window, &mut gpui::App)>;
 /// The room right of the scoresheet below which the side panels stack under the board:
 /// a 340px board with its margins beside a 420px side column.
 const STACK_BELOW: f32 = 760.;
+/// The least width the board leaves for its column's padding and the panels beside it.
+const SIDE_ROOM: f32 = 340.;
+/// The most the Explorer's move rows take before they scroll: ten rows.
+const EXPLORER_ROWS_H: f32 = 320.;
 /// Width of the folded scoresheet.
 const SCORESHEET_RAIL: f32 = 44.;
+/// The height of the moves anywhere but left of the board.
+const MOVES_BESIDE_H: f32 = 420.;
 /// The search depth both evals around a move need before live analysis may badge it.
 const MIN_BADGE_DEPTH: u32 = 10;
 
@@ -197,6 +204,8 @@ pub struct AnalyseScreen {
     /// The board toolbar's copy menu is open.
     copy_menu: bool,
     scoresheet_scroll: ScrollHandle,
+    /// The Explorer's move rows, which scroll past `EXPLORER_ROWS_H`.
+    explorer_scroll: ScrollHandle,
     /// Where the current move was drawn in the scoresheet.
     scoresheet_current: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
     /// The current move changed, so the scoresheet should scroll it into view once.
@@ -215,6 +224,15 @@ pub struct AnalyseScreen {
     explorer_source: explorer_panel::ExplorerSource,
     /// The opening tree's database list is open, with its highlighted entry.
     explorer_menu: Option<usize>,
+    /// The panel being dragged by its grip, to show where it can be dropped.
+    dragging_pane: Option<crate::config::AnalysePane>,
+    /// The moves are alone left of the board, where they can fold to a strip.
+    moves_can_fold: bool,
+    /// Keyboard focus for each panel's grip, indexed by `AnalysePane`.
+    pane_focus: [FocusHandle; crate::config::AnalysePane::COUNT],
+    /// The width of the Explorer's results bars at the last paint, so a percentage is
+    /// only drawn where it fits its part of the bar.
+    results_bar_width: gpui::Pixels,
     explorer_focus: FocusHandle,
     /// Recent opening-tree answers, so stepping through a game does not query again.
     move_cache: crate::explorer::MoveCache,
@@ -405,16 +423,25 @@ impl AnalyseScreen {
                     this.load_fen(fen.trim(), window, cx);
                 }
             }),
-            cx.subscribe_in(&model, window, |this, model, event, _, cx| match event {
-                ModelEvent::BoardPrefs => {
-                    let prefs = model.read(cx).config.board.prefs();
-                    this.board
-                        .update(cx, |board, cx| board.set_prefs(prefs, cx));
-                }
-                ModelEvent::Databases => this.databases_changed(cx),
-                ModelEvent::Repertoire => this.query_databases(cx),
-                ModelEvent::Engines | ModelEvent::Restored => {}
-            }),
+            cx.subscribe_in(
+                &model,
+                window,
+                |this, model, event, window, cx| match event {
+                    ModelEvent::BoardPrefs => {
+                        let prefs = model.read(cx).config.board.prefs();
+                        this.board
+                            .update(cx, |board, cx| board.set_prefs(prefs, cx));
+                    }
+                    ModelEvent::Databases => this.databases_changed(cx),
+                    ModelEvent::Repertoire => this.query_databases(cx),
+                    ModelEvent::Notes => {
+                        let text = model.read(cx).note(this.note_hash);
+                        this.note
+                            .update(cx, |note, cx| note.set_value(text, window, cx));
+                    }
+                    ModelEvent::Engines | ModelEvent::Restored => {}
+                },
+            ),
         ];
         let tree = if demo {
             chess_core::sample::najdorf()
@@ -480,6 +507,7 @@ impl AnalyseScreen {
             context_menu: None,
             copy_menu: false,
             scoresheet_scroll: ScrollHandle::new(),
+            explorer_scroll: ScrollHandle::new(),
             scoresheet_current: Rc::default(),
             scoresheet_follow: Rc::new(Cell::new(true)),
             db_task: None,
@@ -489,6 +517,10 @@ impl AnalyseScreen {
             explorer_used: None,
             explorer_source: explorer_panel::ExplorerSource::Database,
             explorer_menu: None,
+            dragging_pane: None,
+            moves_can_fold: true,
+            pane_focus: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            results_bar_width: px(0.),
             explorer_focus: cx.focus_handle().tab_stop(true),
             move_cache: crate::explorer::MoveCache::default(),
             visible: false,
@@ -693,6 +725,8 @@ impl AnalyseScreen {
         self.live
             .update(cx, |live, cx| live.set_position(&tree, current, cx));
         self.note_hash = position_hash(&self.tree.node(self.current).pos);
+        // A new position's moves start from the most played.
+        self.explorer_scroll.set_offset(gpui::point(px(0.), px(0.)));
         let text = self.model.read(cx).note(self.note_hash);
         self.note
             .update(cx, |note, cx| note.set_value(text, window, cx));
@@ -917,20 +951,37 @@ impl Render for AnalyseScreen {
             .update(cx, |board, cx| board.set_move_tag(tag, cx));
         let viewport = window.viewport_size();
         let panels = self.model.read(cx).config.panels.clone();
-        let collapsed = panels.scoresheet_collapsed;
-        let scoresheet_width = if collapsed {
+        // A drag that ended anywhere leaves no drop areas behind.
+        if !cx.has_active_drag() {
+            self.dragging_pane = None;
+        }
+        let layout = pane_layout::normalized(&self.model.read(cx).config.analyse_layout);
+        // Folding the moves to a strip only fits when they are alone left of the board.
+        self.moves_can_fold = layout.left == [crate::config::AnalysePane::Moves];
+        let collapsed = panels.scoresheet_collapsed && self.moves_can_fold;
+        let left_width = if layout.left.is_empty() {
+            // An empty left column opens only to take a dragged panel.
+            if self.pane_drag(cx).is_some() {
+                200.
+            } else {
+                0.
+            }
+        } else if collapsed {
             SCORESHEET_RAIL
         } else {
             (panels.scoresheet_width as f32)
                 .clamp(180., 480.)
                 .min((f32::from(viewport.width) - 720.).max(180.))
         };
+        let scoresheet_width = left_width;
         // The side column keeps room for its table, so the board gives way first.
         self.scale = window.scale_factor();
         // When the board and the side panels no longer fit side by side, the panels go
         // under the board.
         let stacked = viewport.width - px(scoresheet_width) < px(STACK_BELOW);
-        let side_room = if stacked { 80. } else { 420. };
+        // Room left beside the board for the board column's padding and the panels; the
+        // board can grow until the panels are about 280px wide.
+        let side_room = if stacked { 80. } else { SIDE_ROOM };
         let board_size = ui::board::snap_board_size(
             (viewport.height - px(416.))
                 .min(viewport.width - px(scoresheet_width + side_room))
@@ -939,39 +990,27 @@ impl Render for AnalyseScreen {
             self.scale,
         );
         self.show_wdl = self.live.read(cx).wdl_engine().is_some();
-        let scoresheet = if collapsed {
-            self.render_scoresheet_rail(cx).into_any_element()
-        } else {
-            v_flex()
-                .h_full()
-                .child(self.render_scoresheet(cx))
-                .into_any_element()
-        };
-        let board_column = self.render_board_column(board_size, cx);
+        let left = self.render_left_column(&layout.left, collapsed, cx);
+        let below = self
+            .render_zone(crate::config::PaneZone::Below, &layout.below, cx)
+            .into_any_element();
+        let board_column = self.render_board_column(board_size, below, cx);
         let editor = self.editor.is_some().then(|| self.render_editor(cx));
-        let engine_panel = self.render_engines(cx);
-        let table = self.render_explorer(cx);
-        let log_panel = self.log_panel_open.then(|| self.render_log_panel(cx));
         self.sync_online(cx);
         let menu = self.render_context_menu(cx);
         let status_bar = self.render_status_bar(cx);
-        let mut side = Some(
-            v_flex()
-                .gap(px(8.))
-                // The search changes the height of everything below the table, so the
-                // Engine panel goes first to keep its buttons still.
-                .children(editor)
-                .child(engine_panel)
-                .child(table)
-                .children(log_panel)
-                .child(self.render_position_note(cx)),
-        );
+        // The editor stays on top; the panels follow in the order the user chose.
+        let column = v_flex()
+            .gap(px(8.))
+            .children(editor)
+            .child(self.render_zone(crate::config::PaneZone::Right, &layout.right, cx));
+        let mut side = Some(column);
         let columns = h_flex()
             .items_start()
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(
+            .children(left.map(|left| {
                 div()
                     .id("scoresheet-panel")
                     .relative()
@@ -993,14 +1032,14 @@ impl Render for AnalyseScreen {
                             cx.notify();
                         },
                     ))
-                    .child(scoresheet)
-                    .when(!collapsed, |panel| {
+                    .child(left)
+                    .when(!collapsed && !layout.left.is_empty(), |panel| {
                         panel.child(panel_resize_handle(
                             "scoresheet-resize",
                             AnalysisPanel::Scoresheet,
                         ))
-                    }),
-            )
+                    })
+            }))
             .child(
                 div()
                     .id("board-column")
