@@ -61,7 +61,7 @@ fn drop_prompt(accepted: bool) -> impl IntoElement + use<> {
         .justify_center()
         .opacity(0.)
         .drag_over::<ExternalPaths>(move |style, files, _, _| {
-            style.opacity(if supported_paths(files.paths()) == accepted {
+            style.opacity(if is_supported_file_drop(files.paths()) == accepted {
                 1.
             } else {
                 0.
@@ -87,21 +87,24 @@ fn supported_format_badges() -> impl IntoElement + use<> {
         }))
 }
 
-/// Returns whether every file in a drop has a supported chess notation extension.
-fn supported_paths(paths: &[PathBuf]) -> bool {
-    !paths.is_empty()
-        && (paths.len() == 1
-            || !paths.iter().any(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("epd"))
-            }))
-        && paths.iter().all(|path| {
-            path.extension().is_some_and(|extension| {
-                SUPPORTED_EXTENSIONS
-                    .iter()
-                    .any(|supported| extension.eq_ignore_ascii_case(supported))
-            })
+/// Checks whether a batch of dropped files has supported extensions and a valid EPD combination.
+fn is_supported_file_drop(dropped_files: &[PathBuf]) -> bool {
+    let has_dropped_files = !dropped_files.is_empty();
+    let contains_epd_file = dropped_files.iter().any(|file| {
+        file.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("epd"))
+    });
+    let epd_drop_is_valid = !contains_epd_file || dropped_files.len() == 1;
+
+    let all_dropped_files_have_supported_extensions = dropped_files.iter().all(|file| {
+        file.extension().is_some_and(|extension| {
+            SUPPORTED_EXTENSIONS
+                .iter()
+                .any(|supported| extension.eq_ignore_ascii_case(supported))
         })
+    });
+
+    has_dropped_files && epd_drop_is_valid && all_dropped_files_have_supported_extensions
 }
 
 impl Workspace {
@@ -112,7 +115,7 @@ impl Workspace {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
-        if !supported_paths(&paths) {
+        if !is_supported_file_drop(&paths) {
             self.model.toast("Unsupported file format", cx);
             return;
         }
