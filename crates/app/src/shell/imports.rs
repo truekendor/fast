@@ -1,6 +1,6 @@
 //! Routes chess files dropped on the workspace to their matching screen.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{ExternalPaths, IntoElement, div, prelude::*, px, rgb};
 use ui::{T, widgets::StyleExt};
@@ -8,7 +8,7 @@ use ui::{T, widgets::StyleExt};
 use super::{Mode, Workspace};
 use crate::model::ToastExt;
 
-const SUPPORTED_EXTENSIONS: [&str; 4] = ["pgn", "fen", "epd", "txt"];
+const SUPPORTED_EXTENSIONS: [&str; 5] = ["pgn", "pgn.gz", "fen", "epd", "txt"];
 
 /// Shows a prompt while supported chess files are dragged over the workspace.
 pub(super) fn file_drop_overlay() -> impl IntoElement + use<> {
@@ -61,11 +61,14 @@ fn drop_prompt(accepted: bool) -> impl IntoElement + use<> {
         .justify_center()
         .opacity(0.)
         .drag_over::<ExternalPaths>(move |style, files, _, _| {
-            style.opacity(if is_supported_file_drop(files.paths()) == accepted {
-                1.
+            let dropped_files = files.paths();
+            let has_supported_files = dropped_files.iter().any(|file| is_supported_file(file));
+            let should_show_prompt = if dropped_files.is_empty() {
+                accepted
             } else {
-                0.
-            })
+                has_supported_files == accepted
+            };
+            style.opacity(if should_show_prompt { 1. } else { 0. })
         })
         .bg(rgb(T.bg).alpha(0.76))
         .child(prompt_content)
@@ -87,76 +90,86 @@ fn supported_format_badges() -> impl IntoElement + use<> {
         }))
 }
 
-/// Checks whether a batch of dropped files has supported extensions and a valid EPD combination.
-fn is_supported_file_drop(dropped_files: &[PathBuf]) -> bool {
-    let has_dropped_files = !dropped_files.is_empty();
-    let contains_epd_file = dropped_files.iter().any(|file| {
-        file.extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("epd"))
-    });
-    let epd_drop_is_valid = !contains_epd_file || dropped_files.len() == 1;
+/// Checks whether a dropped file has an extension that this workspace can import.
+fn is_supported_file(file: &Path) -> bool {
+    SUPPORTED_EXTENSIONS
+        .iter()
+        .any(|extension| has_extension(file, extension))
+}
 
-    let all_dropped_files_have_supported_extensions = dropped_files.iter().all(|file| {
-        file.extension().is_some_and(|extension| {
-            SUPPORTED_EXTENSIONS
-                .iter()
-                .any(|supported| extension.eq_ignore_ascii_case(supported))
-        })
-    });
+/// Checks a complete suffix so compound extensions such as `pgn.gz` are recognized.
+fn has_extension(file: &Path, extension: &str) -> bool {
+    file.file_name().is_some_and(|file_name| {
+        file_name
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(&format!(".{extension}"))
+    })
+}
 
-    has_dropped_files && epd_drop_is_valid && all_dropped_files_have_supported_extensions
+/// Returns whether a path names a PGN file, including its gzip-compressed form.
+fn is_pgn_file(file: &Path) -> bool {
+    has_extension(file, "pgn") || has_extension(file, "pgn.gz")
 }
 
 impl Workspace {
-    /// Opens dropped PGN and FEN files in Analyse or sends an EPD file to Test positions.
+    /// Imports every supported dropped file and reports invalid files without stopping the batch.
     pub(super) fn drop_files(
         &mut self,
         paths: Vec<PathBuf>,
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
-        if !is_supported_file_drop(&paths) {
-            self.model.toast("Unsupported file format", cx);
-            return;
+        let is_test_run_in_progress = self
+            .test_positions
+            .as_ref()
+            .is_some_and(|screen| screen.read(cx).is_running());
+        let mut notation_files = Vec::new();
+        let mut errors = Vec::new();
+
+        for path in paths {
+            if !is_supported_file(&path) {
+                errors.push(format!("{}: unsupported file format", path.display()));
+                continue;
+            }
+
+            if has_extension(&path, "epd") {
+                if is_test_run_in_progress {
+                    errors.push(format!("{}: a test run is in progress", path.display()));
+                    continue;
+                }
+
+                self.new_tab(Mode::TestPositions, window, cx);
+                if let Some(screen) = &self.test_positions {
+                    screen.update(cx, |screen, cx| screen.load(path.clone(), cx));
+                }
+            } else {
+                notation_files.push(path);
+            }
         }
 
-        let is_single_epd_file = paths.len() == 1
-            && paths[0]
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("epd"));
-
-        if is_single_epd_file {
-            let is_test_run_in_progress = self
-                .test_positions
-                .as_ref()
-                .is_some_and(|screen| screen.read(cx).is_running());
-
-            if is_test_run_in_progress {
-                self.model.toast("A test run is in progress.", cx);
-                return;
+        if notation_files.is_empty() {
+            if !errors.is_empty() {
+                self.model.toast(errors.join("; "), cx);
             }
-
-            self.new_tab(Mode::TestPositions, window, cx);
-
-            if let Some(screen) = &self.test_positions {
-                screen.update(cx, |screen, cx| screen.load(paths[0].clone(), cx));
-            }
-
             return;
         }
 
         cx.spawn_in(window, async move |this, cx| {
-            let (imports, errors) = cx.background_spawn(async move { read_games(&paths) }).await;
+            let (imports, mut parse_errors) = cx
+                .background_spawn(async move { read_games(&notation_files) })
+                .await;
+            errors.append(&mut parse_errors);
 
             let _ = this.update_in(cx, |workspace, window, cx| {
                 for (path, games) in imports {
-                    let should_import_pgn_into_database = (games.len() > 1 || games.is_empty())
-                        && path
-                            .extension()
-                            .is_some_and(|ext| ext.eq_ignore_ascii_case("pgn"));
+                    let has_multiple_games = games.len() > 1;
+                    let could_not_parse_pgn_for_routing = games.is_empty() && is_pgn_file(&path);
+                    let should_import_file_into_database =
+                        has_multiple_games || could_not_parse_pgn_for_routing;
 
-                    if should_import_pgn_into_database {
-                        workspace.set_mode(Mode::Database, cx);
+                    if should_import_file_into_database {
+                        workspace.new_tab(Mode::Database, window, cx);
                         workspace
                             .database
                             .update(cx, |database, cx| database.import_file(path, false, cx));
@@ -195,13 +208,7 @@ fn read_games(paths: &[PathBuf]) -> (Vec<(PathBuf, Vec<chess_core::GameTree>)>, 
 
         match parsed {
             Ok(parsed) if !parsed.is_empty() => imports.push((path.clone(), parsed)),
-            Err(_)
-                if path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pgn")) =>
-            {
-                imports.push((path.clone(), Vec::new()))
-            }
+            Err(_) if is_pgn_file(path) => imports.push((path.clone(), Vec::new())),
             Ok(_) => errors.push(format!("{}: no games", path.display())),
             Err(error) => errors.push(format!("{}: {error}", path.display())),
         }

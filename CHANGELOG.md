@@ -4,7 +4,7 @@ Settings › Changelog shows this file. Describe the finished changes since each
 
 ## 0.1.4
 
-- Workspace: drop PGN, FEN or EPD files on any screen to open them in Analyse or Test positions.
+- Workspace: dropping several files opens each supported file in its Analyse, Test positions or Database tab; unsupported files only show a warning.
 - Analyse: while dragging a panel, every other panel takes the drop, above it from its top half and below it from its bottom half, and the drop areas are larger.
 - Analyse: the Explorer shows up to ten moves and scrolls with a scrollbar past that, keeping its headings and total in place.
 - Analyse: every panel, including the moves and the game review, can be dragged left of the board, under it or beside it.
