@@ -226,6 +226,64 @@ pub fn translate(language: Language, text: &str) -> &str {
             "Clear" => "Leeren",
             "Search" => "Suchen",
             "Import" => "Importieren",
+            "Import position from image…" => "Stellung aus Bild importieren…",
+            "Import position from image" => "Stellung aus Bild importieren",
+            "Choose a board image" => "Brettbild auswählen",
+            "Looking for chessboards…" => "Schachbretter werden gesucht…",
+            "Processing more images…" => "Weitere Bilder werden verarbeitet…",
+            "Could not read the image. Use PNG, JPEG, BMP or WebP." => {
+                "Das Bild konnte nicht gelesen werden. Verwenden Sie PNG, JPEG, BMP oder WebP."
+            }
+            "Drop a screenshot or chess file" => "Screenshot oder Schachdatei hier ablegen",
+            "Drop files to import" => "Dateien zum Importieren ablegen",
+            "Drop an .epd file here" => "EPD-Datei hier ablegen",
+            "Test run in progress" => "Test läuft",
+            "Stop the test run or wait for it to finish before loading another suite." => {
+                "Stoppe den Test oder warte, bis er beendet ist, bevor du eine andere Testsuite lädst."
+            }
+            "Unsupported file format" => "Dateiformat wird nicht unterstützt",
+            "Images" => "Bilder",
+            "Chess files" => "Schachdateien",
+            "PGNs with multiple games open in Database." => {
+                "PGNs mit mehreren Partien werden in der Datenbank geöffnet."
+            }
+            "Paste game or image" => "Partie oder Bild einfügen",
+            "The clipboard is empty." => "Die Zwischenablage ist leer.",
+            "Opened {} games or positions." => "Geöffnete Partien oder Stellungen: {}.",
+            "One import error." => "Ein Importfehler.",
+            "{} import errors." => "{} Importfehler.",
+            "Could not finish reading the PGN." => {
+                "Die PGN-Datei konnte nicht vollständig gelesen werden."
+            }
+            "Some images could not be read." => "Einige Bilder konnten nicht gelesen werden.",
+            "No chessboards found in this image." => {
+                "In diesem Bild wurden keine Schachbretter gefunden."
+            }
+            "Original screenshot" => "Originalbild",
+            "Image {} of {}" => "Bild {} von {}",
+            "Board {}" => "Brett {}",
+            "Detected boards" => "Erkannte Bretter",
+            "Previous image" => "Vorheriges Bild",
+            "Next image" => "Nächstes Bild",
+            "Select area manually" => "Bereich manuell wählen",
+            "Use automatic detection" => "Automatische Erkennung verwenden",
+            "Extract position" => "Stellung extrahieren",
+            "Extracting position…" => "Stellung wird extrahiert…",
+            "The selected board will appear here." => "Das ausgewählte Brett erscheint hier.",
+            "Could not recognize the selected area." => {
+                "Der gewählte Bereich konnte nicht erkannt werden."
+            }
+            "Drag the frame or its corners. Use arrow keys to move and + or − to resize." => {
+                "Ziehen Sie den Rahmen oder seine Ecken. Mit den Pfeiltasten verschieben, mit + oder − skalieren."
+            }
+            "Recognized position" => "Erkannte Stellung",
+            "Rotate position" => "Stellung drehen",
+            "White to move" => "Weiß am Zug",
+            "Black to move" => "Schwarz am Zug",
+            "Open position" => "Stellung öffnen",
+            "This position needs corrections before it can be opened." => {
+                "Diese Stellung muss vor dem Öffnen korrigiert werden."
+            }
             "Export" => "Exportieren",
             "Reopen" => "Wieder öffnen",
             "Repertoires" => "Repertoires",
@@ -1277,6 +1335,7 @@ pub fn translate(language: Language, text: &str) -> &str {
                 "{} Partien importiert, {} mit Anmerkungen."
             }
             "{} games skipped." => "{} Partien übersprungen.",
+            "One game skipped." => "Eine Partie übersprungen.",
             "{} variations had illegal moves and were left out." => {
                 "{} Varianten enthielten unzulässige Züge und wurden ausgelassen."
             }

@@ -100,6 +100,7 @@ mod engines_panel;
 mod explorer_panel;
 mod files;
 mod game_card;
+mod image_import;
 mod line_preview;
 mod moves_table;
 mod nav_bar;
@@ -115,6 +116,7 @@ mod status_bar;
 mod tree_edit;
 
 use editor::PositionEditor;
+pub(crate) use image_import::ImageImportDialog;
 use panels::{LOG_POLL, LogSelection, PvView};
 use sheet_tabs::SheetTab;
 
@@ -301,7 +303,7 @@ impl AnalyseScreen {
     ) -> Self {
         let path = model.read(cx).paths.data_dir.join("game-recovery.json");
         let demo = model.read(cx).demo;
-        Self::build(model, workspace, window, cx, path, demo)
+        Self::build(model, workspace, window, cx, path, demo, None)
     }
 
     /// Opens an Analyse tab on an empty board, or on the game kept in `recovery_path`.
@@ -312,11 +314,34 @@ impl AnalyseScreen {
         cx: &mut Context<Self>,
         recovery_path: std::path::PathBuf,
     ) -> Self {
-        Self::build(model, workspace, window, cx, recovery_path, false)
+        Self::build(model, workspace, window, cx, recovery_path, false, None)
     }
 
-    /// Builds the screen. Only the first tab of a demo profile opens on the sample game,
-    /// so new tabs there start on an empty board as they do elsewhere.
+    /// Opens an imported tree whose recovery file was prepared off the UI thread.
+    pub(crate) fn new_imported(
+        model: Entity<AppModel>,
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        recovery_path: std::path::PathBuf,
+        tree: GameTree,
+        recovery_pgn: String,
+    ) -> Self {
+        let mut screen = Self::build(
+            model,
+            workspace,
+            window,
+            cx,
+            recovery_path,
+            false,
+            Some(recovery_pgn),
+        );
+        screen.load_tree(tree, window, cx);
+        screen
+    }
+
+    /// Builds a screen. The first demo tab starts on the sample game. An imported
+    /// snapshot is already prepared, so its new tab skips reading recovery from disk.
     fn build(
         model: Entity<AppModel>,
         workspace: WeakEntity<Workspace>,
@@ -324,6 +349,7 @@ impl AnalyseScreen {
         cx: &mut Context<Self>,
         recovery_path: std::path::PathBuf,
         demo: bool,
+        recovery_pgn: Option<String>,
     ) -> Self {
         let board = cx.new(|_| BoardView::new("analyse-board"));
         let live = cx.new(|cx| LiveAnalysis::new(model.clone(), cx));
@@ -439,9 +465,13 @@ impl AnalyseScreen {
             board.set_flipped(flipped, cx);
         });
         let mut this = Self {
-            recovery: crate::recovery::Recovery::load(&recovery_path),
+            recovery: if recovery_pgn.is_none() {
+                crate::recovery::Recovery::load(&recovery_path)
+            } else {
+                None
+            },
             recovery_path,
-            recovery_pgn: String::new(),
+            recovery_pgn: recovery_pgn.unwrap_or_default(),
             autosave_failed: false,
             model,
             workspace,
@@ -1060,6 +1090,7 @@ impl Render for AnalyseScreen {
             }))
             .children(menu);
         v_flex()
+            .relative()
             .size_full()
             .child(columns)
             .child(status_bar)

@@ -1,5 +1,6 @@
 //! The tab bar and the new tab picker.
 
+use super::imports::{FileDropTarget, file_drop_border};
 use super::*;
 
 #[derive(Clone)]
@@ -63,16 +64,16 @@ impl Workspace {
             ),
         ];
         // Two per row, in one column with the header so their edges line up.
-        let mut cards = div().grid().grid_cols(2).gap(px(16.)).w_full();
+        let mut cards = div().grid().grid_cols(2).gap(px(12.)).w_full();
         for (index, (mode, icon_path, title, description)) in choices.into_iter().enumerate() {
             cards = cards.child(
                 v_flex()
                     .id(("new-tab-card", index))
                     .min_w_0()
-                    .min_h(px(132.))
-                    .p(px(24.))
-                    .gap(px(10.))
-                    .rounded(px(12.))
+                    .min_h(px(108.))
+                    .p(px(16.))
+                    .gap(px(8.))
+                    .rounded(px(6.))
                     .bg(rgb(T.surface))
                     .border_as(T.border)
                     .cursor_pointer()
@@ -107,6 +108,12 @@ impl Workspace {
             .absolute()
             .inset_0()
             .occlude()
+            .overflow_y_scroll()
+            .on_drop(
+                cx.listener(|workspace, files: &gpui::ExternalPaths, window, cx| {
+                    workspace.drop_analysis_files(files, FileDropTarget::NewTab, window, cx);
+                }),
+            )
             .items_center()
             .justify_center()
             .p(px(16.))
@@ -115,7 +122,7 @@ impl Workspace {
                 v_flex()
                     .w_full()
                     .max_w(px(820.))
-                    .gap(px(20.))
+                    .gap(px(12.))
                     .child(
                         h_flex()
                             .w_full()
@@ -127,18 +134,21 @@ impl Workspace {
                                     .font_weight(FontWeight::BOLD)
                                     .child(ui::i18n::t("New tab")),
                             )
-                            .child(
-                                btn("new-tab-picker-close", "×")
-                                    .h(28.)
-                                    .w(28.)
-                                    .pad(4.)
-                                    .tooltip(ui::i18n::t("Close"))
-                                    .on_click(close.listen(move |this, _, cx| {
-                                        this.new_tab_menu_open = false;
-                                        cx.notify();
-                                    })),
-                            ),
+                            .when(!self.tabs.is_empty(), |header| {
+                                header.child(
+                                    btn("new-tab-picker-close", "×")
+                                        .h(28.)
+                                        .w(28.)
+                                        .pad(4.)
+                                        .tooltip(ui::i18n::t("Close"))
+                                        .on_click(close.listen(move |this, _, cx| {
+                                            this.new_tab_menu_open = false;
+                                            cx.notify();
+                                        })),
+                                )
+                            }),
                     )
+                    .child(self.new_tab_import_target(cx))
                     .child(cards)
                     .child({
                         let random = cx.entity();
@@ -193,6 +203,39 @@ impl Workspace {
                                 }),
                             ))
                     }),
+            )
+            .child(super::imports::file_drop_overlay(None))
+    }
+
+    /// Shows where to drop files and gives the picker a keyboard-accessible paste button.
+    fn new_tab_import_target(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let paste = if cfg!(target_os = "macos") {
+            "⌘V"
+        } else {
+            "Ctrl+V"
+        };
+        h_flex()
+            .id("new-tab-import")
+            .min_h(px(64.))
+            .p(px(14.))
+            .gap(px(12.))
+            .rounded(px(6.))
+            .border_2()
+            .border_dashed()
+            .border_color(rgb(T.border_strong))
+            .bg(rgb(T.surface))
+            .child(ui::widgets::icon("icons/download.svg", px(20.), T.accent))
+            .child(
+                div()
+                    .flex_1()
+                    .text_as(14., T.fg)
+                    .child(ui::i18n::t("Drop a screenshot or chess file")),
+            )
+            .child(
+                btn("paste-new-tab", "Paste")
+                    .compact()
+                    .tooltip(paste)
+                    .on_click(cx.entity().listen(Self::paste_analysis)),
             )
     }
 
@@ -305,6 +348,21 @@ impl Workspace {
                 |drag, _, _, cx| cx.new(|_| drag.clone()),
             )
             .drag_over::<DraggedTab>(|style, _, _, _| style.border_color(rgb(T.accent)))
+            .drag_over::<gpui::ExternalPaths>(|style, files, _, _| {
+                style
+                    .border_color(rgb(file_drop_border(files)))
+                    .bg(rgb(T.selected))
+            })
+            .on_drop(
+                cx.listener(move |workspace, files: &gpui::ExternalPaths, window, cx| {
+                    let target = if analysis {
+                        FileDropTarget::AnalyseTab(id)
+                    } else {
+                        FileDropTarget::NewTab
+                    };
+                    workspace.drop_analysis_files(files, target, window, cx);
+                }),
+            )
             .on_drop(cx.listener(move |this, drag: &DraggedTab, _, cx| {
                 let source = this.tabs.iter().position(|tab| tab.id == drag.id);
                 let target = this.tabs.iter().position(|tab| tab.id == id);
@@ -472,6 +530,16 @@ impl Workspace {
         let open = self.new_tab_menu_open;
         h_flex()
             .id("new-tab")
+            .drag_over::<gpui::ExternalPaths>(|style, files, _, _| {
+                style
+                    .border_color(rgb(file_drop_border(files)))
+                    .bg(rgb(T.selected))
+            })
+            .on_drop(
+                cx.listener(|workspace, files: &gpui::ExternalPaths, window, cx| {
+                    workspace.drop_analysis_files(files, FileDropTarget::NewTab, window, cx);
+                }),
+            )
             .flex_none()
             .h(px(33.))
             .px(px(11.))
@@ -497,8 +565,9 @@ impl Workspace {
             .tooltip(move |window, cx| {
                 gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
             })
-            .on_click(cx.entity().listen_event(move |this, _, _, cx| {
-                this.new_tab_menu_open = !this.new_tab_menu_open;
+            .on_click(cx.entity().listen_event(move |this, _, window, cx| {
+                this.new_tab_menu_open = this.tabs.is_empty() || !this.new_tab_menu_open;
+                this.focus.focus(window, cx);
                 cx.notify();
             }))
             .child(ui::widgets::icon(

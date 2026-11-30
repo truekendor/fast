@@ -20,6 +20,35 @@ Settings › Changelog shows this file. Describe the finished changes since each
 - Database: Add database › Web offers free collections to download: The Week in Chess, Lichess Elite, Lichess broadcasts, PGN Mentor, TCEC and CCRL 40/15, each with a list of its files.
 - Database: imports read PGN.zst and 7z archives as well as PGN, PGN.gz and ZIP.
 - Analyse: with no database, the Explorer now says to import a PGN on the Database screen instead of pointing to Settings › Databases, which has no way to add one.
+- Analyse: screenshot recognition uses grayscale cells to match the web classifier's input.
+
+- Analyse: the manual screenshot selection button reads “Extract position”.
+- Analyse: screenshots become available as they are recognized, and manual selections reuse the loaded piece classifier.
+- Test positions: dropping an EPD during a run explains when another suite can be loaded.
+- Workspace: PGN files with multiple games open as separate collections in Database, and readable games are kept when a file contains an error.
+
+- Analyse: each detected position keeps its own rotation and side to move, and rotating it updates its card.
+- Workspace: save and copy commands apply only when an Analyse tab is visible.
+- Analyse: each detected board in the image preview has a selectable card with a miniature position.
+- Workspace: dropping an image shows the preview before opening a new Analyse tab.
+- Workspace: drop screenshots or chess files from any tab to open them in Analyse.
+- Analyse: image import can find tightly cropped boards at different screenshot resolutions.
+- Analyse and New tab: the unsupported-format warning groups image and chess extensions for easier reading.
+- Analyse and New tab: the drop prompt warns about unsupported formats before you release the file.
+- Analyse and New tab: a centered prompt shows where to drop files while dragging them.
+- New tab: closing the last tab shows the tab picker without opening a replacement.
+- Analyse: the tab and its content highlight when you drag a file over them, and you can drop files on the New tab button.
+- New tab: drop or paste a screenshot or chess file to open it in Analyse.
+- Analyse: translucent shading makes selected and detected boards easier to see on the screenshot.
+- Analyse: choose an outlined board on the original screenshot or draw a manual square, with the position preview alongside.
+- Analyse: drop or paste screenshots for a board preview, or drop chess files to open them in tabs.
+- Analyse: import a position from a PNG or JPEG, preview the detected boards and open the one you choose.
+- Chessboard recognition: `--recognize-board` reads the pieces from an image and writes their FEN placement.
+- Chessboard detection: Fast uses AVX for the grid filter on supported processors.
+- Chessboard detection: Fast can detect grids directly from a PNG or JPEG with `--detect-grid`.
+- Chessboard detection: the line detector skips boards smaller than 80 pixels on the shorter side.
+- Chessboard detection: the line detector can find multiple 8×8 grids in one screenshot.
+- Chessboard detection: the standalone demo finds an 8×8 grid in 2D screenshots and can save an overlay.
 - Demo: new Analyse tabs, including the one opened after closing the last tab, start on an empty board instead of repeating the sample game.
 - Analyse: add a local engine from the Engines panel with the same file picker as Settings.
 - Analyse: the scoresheet and board dividers highlight when you hover over them to resize.
