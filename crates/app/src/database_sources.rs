@@ -254,6 +254,21 @@ pub fn install(
             downloaded = download(&url, control, &progress)?;
             (downloaded.path().to_owned(), url)
         }
+        Source::Twic => {
+            let agent: ureq::Agent = ureq::Agent::config_builder()
+                .https_only(true)
+                .timeout_global(Some(Duration::from_secs(30)))
+                .build()
+                .into();
+            let html = agent
+                .get("https://theweekinchess.com/twic")
+                .call()?
+                .body_mut()
+                .read_to_string()?;
+            let url = latest_twic(&html)?;
+            downloaded = download(&url, control, &progress)?;
+            (downloaded.path().to_owned(), url)
+        }
     };
     ensure!(!control.is_cancelled(), "Cancelled");
     if filename.to_ascii_lowercase().ends_with(".sqlite") {
