@@ -1,7 +1,7 @@
 //! The window shell: top bar, mode routing, global shortcuts, toasts.
 
 use crate::model::{ConfigExt as _, ToastExt};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use engine::EngineStatus;
 use gpui::{
@@ -295,6 +295,8 @@ pub struct Workspace {
     test_positions: Option<Entity<TestPositionsScreen>>,
     tabs: Vec<WorkspaceTab>,
     closed_tabs: Vec<WorkspaceTab>,
+    /// Dropped-file tabs that have not been opened by the user yet.
+    unread_drop_tabs: HashSet<u64>,
     active_tab: u64,
     next_tab_id: u64,
     /// Keeps new recovery snapshots separate when visible tab numbering restarts.
@@ -457,6 +459,7 @@ impl Workspace {
                 name: None,
             }],
             closed_tabs: Vec::new(),
+            unread_drop_tabs: HashSet::new(),
             active_tab: 1,
             next_tab_id: 2,
             next_recovery_id: 2,

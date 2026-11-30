@@ -140,6 +140,7 @@ impl Workspace {
                 }
 
                 self.new_tab(Mode::TestPositions, window, cx);
+                self.mark_active_tab_from_drop(cx);
                 if let Some(screen) = &self.test_positions {
                     screen.update(cx, |screen, cx| screen.load(path.clone(), cx));
                 }
@@ -170,12 +171,14 @@ impl Workspace {
 
                     if should_import_file_into_database {
                         workspace.new_tab(Mode::Database, window, cx);
+                        workspace.mark_active_tab_from_drop(cx);
                         workspace
                             .database
                             .update(cx, |database, cx| database.import_file(path, false, cx));
                     } else {
                         for game in games {
                             workspace.open_analysis(game, window, cx);
+                            workspace.mark_active_tab_from_drop(cx);
                         }
                     }
                 }
@@ -186,6 +189,12 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// Marks the active tab as created by file drop until the user opens it.
+    fn mark_active_tab_from_drop(&mut self, cx: &mut gpui::Context<Self>) {
+        self.unread_drop_tabs.insert(self.active_tab);
+        cx.notify();
     }
 }
 

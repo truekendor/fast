@@ -44,6 +44,7 @@ impl Workspace {
         let Some(tab) = self.tabs.iter().find(|tab| tab.id == id).cloned() else {
             return;
         };
+        self.unread_drop_tabs.remove(&id);
         // The new-tab picker covers the content, so going to any tab, even the one
         // already active, dismisses it.
         self.new_tab_menu_open = false;
@@ -227,6 +228,7 @@ impl Workspace {
         if let TabContent::Play(screen) = &self.tabs[index].content {
             screen.update(cx, |screen, cx| screen.suspend(cx));
         }
+        self.unread_drop_tabs.remove(&id);
         let tab = self.tabs.remove(index);
         self.last_tab.retain(|_, value| *value != id);
         self.closed_tabs.push(tab);
@@ -282,6 +284,7 @@ impl Workspace {
         self.back_tabs.clear();
         self.forward_tabs.clear();
         self.tab_watch.clear();
+        self.unread_drop_tabs.clear();
         self.renaming = None;
         self.active_tab = u64::MAX;
         self.next_recovery_id = self.next_recovery_id.max(self.next_tab_id);

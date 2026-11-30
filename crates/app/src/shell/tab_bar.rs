@@ -279,6 +279,7 @@ impl Workspace {
         let close_all = select.clone();
         let analysis = matches!(tab.content, TabContent::Analyse(_));
         let active = id == self.active_tab;
+        let unread_drop = self.unread_drop_tabs.contains(&id);
         let rename_input = self
             .renaming
             .as_ref()
@@ -334,6 +335,7 @@ impl Workspace {
                         .hover(|tab| tab.bg(rgb(T.hover)))
                 }
             })
+            .when(unread_drop, |tab| tab.border_t_as(T.accent))
             .when_some(rename_input, |tab, input| {
                 let cancel = cx.entity();
                 tab.child(
@@ -405,6 +407,7 @@ impl Workspace {
         let id = tab.id;
         let select = cx.entity();
         let active = id == self.active_tab;
+        let unread_drop = self.unread_drop_tabs.contains(&id);
         let (screen, detail) = tab.content.title(cx);
         let label: SharedString = tab.name.clone().unwrap_or_else(|| screen.into());
         let detail = if tab.name.is_some() { None } else { detail };
@@ -433,6 +436,22 @@ impl Workspace {
             .child({
                 h_flex()
                     .gap(px(6.))
+                    .when(unread_drop, |label| {
+                        label.child(
+                            div()
+                                .id(("drop-unread", id as usize))
+                                .w(px(7.))
+                                .h(px(7.))
+                                .rounded(px(4.))
+                                .bg(rgb(T.accent))
+                                .tooltip(|window, cx| {
+                                    gpui_component::tooltip::Tooltip::new(ui::i18n::t(
+                                        "New from dropped file",
+                                    ))
+                                    .build(window, cx)
+                                }),
+                        )
+                    })
                     .child(ui::widgets::mono(id.to_string()).text_color(rgb(if active {
                         T.accent
                     } else {
