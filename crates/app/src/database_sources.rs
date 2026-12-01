@@ -13,7 +13,6 @@ use std::{
 pub enum Source {
     Local(PathBuf),
     Web(String),
-    Twic,
 }
 
 /// A PGN collection published from the workspace, with any source failure it survived.
@@ -67,21 +66,6 @@ pub fn install_workspace_pgn(
         summary,
         read_error,
     })
-}
-
-/// Finds the latest PGN archive advertised by the TWIC publisher.
-fn latest_twic(html: &str) -> Result<String> {
-    let issue = html
-        .split("twic")
-        .filter_map(|tail| {
-            let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
-            (!digits.is_empty() && tail[digits.len()..].starts_with("g.zip"))
-                .then(|| digits.parse::<u32>().ok())
-                .flatten()
-        })
-        .max()
-        .ok_or_else(|| anyhow::anyhow!("No TWIC PGN download found"))?;
-    Ok(format!("https://theweekinchess.com/zips/twic{issue}g.zip"))
 }
 
 /// Downloads into a temporary file with bounded memory, progress and cancellation.
@@ -254,21 +238,6 @@ pub fn install(
             downloaded = download(&url, control, &progress)?;
             (downloaded.path().to_owned(), url)
         }
-        Source::Twic => {
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .https_only(true)
-                .timeout_global(Some(Duration::from_secs(30)))
-                .build()
-                .into();
-            let html = agent
-                .get("https://theweekinchess.com/twic")
-                .call()?
-                .body_mut()
-                .read_to_string()?;
-            let url = latest_twic(&html)?;
-            downloaded = download(&url, control, &progress)?;
-            (downloaded.path().to_owned(), url)
-        }
     };
     ensure!(!control.is_cancelled(), "Cancelled");
     if filename.to_ascii_lowercase().ends_with(".sqlite") {
@@ -372,16 +341,6 @@ mod tests {
                 .to_pgn()
                 .contains("A note")
         );
-    }
-
-    /// Archive links are chosen by issue number, independent of page order.
-    #[test]
-    fn finds_latest_twic_pgn() {
-        assert_eq!(
-            latest_twic("twic99g.zip twic100g.zip twic101c.zip").unwrap(),
-            "https://theweekinchess.com/zips/twic100g.zip"
-        );
-        assert!(latest_twic("no downloads").is_err());
     }
 
     /// Zip, gzip, zstd and 7z imports keep PGN annotations and never publish invalid or cancelled collections.
