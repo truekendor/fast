@@ -11,7 +11,7 @@ use crate::model::ToastExt;
 const SUPPORTED_EXTENSIONS: [&str; 5] = ["pgn", "pgn.gz", "fen", "epd", "txt"];
 
 /// Shows a prompt while supported chess files are dragged over the workspace.
-pub(super) fn file_drop_overlay() -> impl IntoElement + use<> {
+pub(super) fn file_drop_overlay() -> gpui::Div {
     div()
         .absolute()
         .inset_0()
@@ -160,6 +160,7 @@ impl Workspace {
             let (imports, mut parse_errors) = cx
                 .background_spawn(async move { read_games(&notation_files) })
                 .await;
+
             errors.append(&mut parse_errors);
 
             let _ = this.update_in(cx, |workspace, window, cx| {
@@ -198,8 +199,11 @@ impl Workspace {
     }
 }
 
+type ReadResult = (PathBuf, Vec<chess_core::GameTree>);
+type ErrorString = String;
+
 /// Reads each notation file and keeps valid games when another file cannot be parsed.
-fn read_games(paths: &[PathBuf]) -> (Vec<(PathBuf, Vec<chess_core::GameTree>)>, Vec<String>) {
+fn read_games(paths: &[PathBuf]) -> (Vec<ReadResult>, Vec<ErrorString>) {
     let mut imports = Vec::new();
     let mut errors = Vec::new();
 

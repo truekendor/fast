@@ -64,6 +64,7 @@ impl Workspace {
         ];
         // Two per row, in one column with the header so their edges line up.
         let mut cards = div().grid().grid_cols(2).gap(px(16.)).w_full();
+
         for (index, (mode, icon_path, title, description)) in choices.into_iter().enumerate() {
             cards = cards.child(
                 v_flex()
@@ -102,11 +103,19 @@ impl Workspace {
             );
         }
         let close = cx.entity();
+
         v_flex()
             .id("new-tab-picker")
             .absolute()
             .inset_0()
             .occlude()
+            .on_drop(
+                cx.listener(|workspace, files: &gpui::ExternalPaths, window, cx| {
+                    let paths = files.paths().to_vec();
+                    cx.stop_propagation();
+                    workspace.drop_files(paths, window, cx);
+                }),
+            )
             .items_center()
             .justify_center()
             .p(px(16.))

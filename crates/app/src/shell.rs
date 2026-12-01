@@ -241,6 +241,7 @@ impl TabContent {
         }
     }
 }
+
 impl Mode {
     /// The screen as it is written in the saved session.
     fn saved(self) -> crate::config::SavedTabKind {
@@ -698,13 +699,24 @@ impl Render for Workspace {
                             .child(body)
                             .on_drop(cx.listener(
                                 |workspace, files: &gpui::ExternalPaths, window, cx| {
-                                    workspace.drop_files(files.paths().to_vec(), window, cx);
+                                    let paths = files.paths().to_vec();
+                                    cx.stop_propagation();
+                                    workspace.drop_files(paths, window, cx);
                                 },
                             ))
                             .when(self.new_tab_menu_open, |area| {
                                 area.child(self.new_tab_picker(cx))
                             })
-                            .child(deferred(imports::file_drop_overlay()).with_priority(4)),
+                            .child(
+                                deferred(imports::file_drop_overlay().on_drop(cx.listener(
+                                    |workspace, files: &gpui::ExternalPaths, window, cx| {
+                                        let paths = files.paths().to_vec();
+                                        cx.stop_propagation();
+                                        workspace.drop_files(paths, window, cx);
+                                    },
+                                )))
+                                .with_priority(4),
+                            ),
                     ),
             )
             .size_full()
