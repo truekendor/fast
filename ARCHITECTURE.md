@@ -5,6 +5,8 @@
 | Crate | Depends on GPUI | Responsibility |
 | --- | --- | --- |
 | `chess_core` | no | Game tree (mainline, variations, NAGs, comments), PGN in/out, notation, opening table |
+| `chessboard_detection` | no | Finds 8×8 grids in grayscale screenshots and returns their intersections |
+| `piece_recognition` | no | Runs the embedded MobileNet and chess piece classifier on RGB cells |
 | `engine` | no | UCI parser, supervised engine processes, analysis events |
 | `db` | no | One SQLite file per database, streaming PGN import, filters, position search, editing and deleting games, copying a database, notes |
 | `trainer` | no | Repertoire tree, SM-2 scheduler, leak and gap detection |
@@ -13,6 +15,36 @@
 
 The four domain crates are pure and unit-tested, including a fake UCI engine for process tests
 (`crates/engine/tests`).
+
+Fast also runs grid detection directly through `--detect-grid IMAGE OUTPUT.json`. The
+command decodes a PNG or JPEG with the existing Rust image library and calls
+`chessboard_detection` before loading GPUI or a user profile. The detector crate takes
+grayscale pixels and has no dependencies.
+For the crossing filter, the crate selects AVX at runtime on compatible x86-64 CPUs and
+uses the portable scalar code elsewhere. Both implementations are linked into Fast.
+The allowed crop of a fitted outer edge scales with the size of a square and has a two-pixel
+minimum for small boards. The returned grid stays within the screenshot.
+
+`--recognize-board IMAGE OUTPUT.json` runs the same grid detector, crops the cells and
+converts them to grayscale before inference. It reuses one CPU classifier for all detected
+boards. `piece_recognition` embeds the converted
+weights and runs them through `tract` in process. Each recognized board includes its grid and
+the piece-placement field of FEN in both orientations.
+Analyse reuses one lazily initialized classifier per workspace on background tasks. The
+dialog receives each processed screenshot through a bounded channel so the first boards
+can be inspected while the remaining images are processed. A manual square can supply
+the 8×8 cell boundaries to the same classifier when automatic detection misses a board. A guess
+that needs correction can be sent to the position editor. The workspace routes file drops
+from every screen to that preview or to the existing chess parsers. The workspace owns the
+image preview so it can appear over any tab and opens an Analyse position only when confirmed.
+A single EPD dropped on Test positions opens as a test suite once any active run has finished.
+During a run, the drop prompt and drop action both explain why the suite is locked.
+Analyse and the new-tab picker also accept native clipboard entries. The drop prompt checks extensions before the
+drop. The workspace reads screenshots on background tasks. For file picker, drop and
+file clipboard imports, it probes PGN and PGN.gz files for a second game on a worker.
+Multi-game files stream into new SQLite collections, publishing any readable games even
+if the source later fails. Other notation results cross a bounded channel, with recovery
+snapshots written off the UI thread before Analyse tabs open in short slices.
 
 ## Release packaging
 
@@ -66,6 +98,8 @@ in the folder (`screens/database/filter.rs`, `import.rs`, `table.rs` and so on) 
 imports the items its submodules share, so siblings reach each other through it. Tests sit in
 the file whose code they cover. The shell follows the same pattern (`shell.rs` and `shell/`:
 actions, tabs, tab bar, session, top bar, window chrome).
+Closing the last tab leaves the new-tab picker visible. The saved session can contain zero
+open tabs, which restores the picker on the next start.
 The Analyse search-limit controls live in `screens/analyse/panels/limit.rs`, with their own
 input state and subscriptions to keep the value and Infinite toggle in sync.
 Large modules outside the screens are split the same way: `ui::board` (arrows, input, moves,

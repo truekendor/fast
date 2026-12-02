@@ -141,6 +141,12 @@ pub fn unbind_shortcut(keystroke: &str, name: &str, cx: &mut App) {
 }
 
 pub fn init(cx: &mut App) {
+    let paste = if cfg!(target_os = "macos") {
+        "cmd-v"
+    } else {
+        "ctrl-v"
+    };
+    load_binding(paste, Box::new(PasteGame), ANALYSE_PASTE_CONTEXT, cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     refresh_menus(cx);
 }

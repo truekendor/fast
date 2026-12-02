@@ -20,7 +20,7 @@ use ui::{
 use crate::{
     model::AppModel,
     screens::{
-        analyse::AnalyseScreen,
+        analyse::{AnalyseScreen, ImageImportDialog},
         database::DatabaseScreen,
         play::PlayScreen,
         settings::{SettingsPage, SettingsScreen},
@@ -40,6 +40,7 @@ use self::{
 
 mod actions;
 mod chrome;
+mod imports;
 mod session;
 mod tab_bar;
 mod tabs;
@@ -66,6 +67,7 @@ actions!(
         TabBack,
         TabForward,
         OpenGame,
+        ImportPositionImage,
         SavePgnAs,
         PasteGame,
         CopyFen,
@@ -130,6 +132,7 @@ const MODE_SWITCH_HALF_W: f32 = 165.;
 
 /// Key context present unless a text field has focus.
 pub const SHORTCUT_CONTEXT: &str = "FastShortcuts";
+const ANALYSE_PASTE_CONTEXT: &str = "FastAnalysePaste";
 /// Additionally present unless a button has focus, where Space means "activate".
 const SPACE_CONTEXT: &str = "FastIdle";
 const TAB_CONTEXT: &str = "FastTabs";
@@ -296,6 +299,7 @@ pub struct Workspace {
     pub model: Entity<AppModel>,
     pub mode: Mode,
     pub analyse: Entity<AnalyseScreen>,
+    image_import: Entity<ImageImportDialog>,
     pub database: Entity<DatabaseScreen>,
     pub train: Entity<TrainScreen>,
     pub play: Entity<PlayScreen>,
@@ -377,6 +381,7 @@ impl Workspace {
         model.update(cx, |model, cx| model.refresh_leaks(cx));
         let this = cx.entity().downgrade();
         let analyse = cx.new(|cx| AnalyseScreen::new(model.clone(), this.clone(), window, cx));
+        let image_import = cx.new(|_| ImageImportDialog::new(model.clone(), this.clone()));
         let database = cx.new(|cx| DatabaseScreen::new(model.clone(), this.clone(), window, cx));
         let train = cx.new(|cx| TrainScreen::new(model.clone(), this.clone(), window, cx));
         let play = cx.new(|cx| PlayScreen::new(model.clone(), this.clone(), window, cx));
@@ -481,6 +486,7 @@ impl Workspace {
             model,
             mode,
             analyse,
+            image_import,
             database,
             train,
             play,
@@ -508,8 +514,7 @@ impl Workspace {
         // `--screen` asks for one screen, so the saved tabs only come back without it.
         let session = (screen.is_none())
             .then(|| workspace.model.read(cx).config.session.clone())
-            .flatten()
-            .filter(|session| !session.tabs.is_empty());
+            .flatten();
         match session {
             Some(session) => workspace.restore_session(session, window, cx),
             None => workspace.restore_recovery_tabs(window, cx),
@@ -529,7 +534,7 @@ impl Workspace {
             matches!(&tab.content, TabContent::Analyse(screen)
                 if screen.read(cx).tree.variant == chess_core::Variant::Chess960)
         });
-        if workspace.model.read(cx).demo && !has_chess960 {
+        if workspace.model.read(cx).demo && !has_chess960 && !workspace.tabs.is_empty() {
             let active = workspace.active_tab;
             workspace.new_tab(Mode::Analyse, window, cx);
             workspace.analyse.update(cx, |screen, cx| {
@@ -678,14 +683,14 @@ impl Render for Workspace {
             .key_context(TAB_CONTEXT)
             // One node carries both contexts: it must be an ancestor of the focused element.
             .when(!typing, |root| {
-                root.key_context(
-                    if on_button {
-                        format!("{SHORTCUT_CONTEXT} {TAB_CONTEXT}")
-                    } else {
-                        format!("{SHORTCUT_CONTEXT} {SPACE_CONTEXT} {TAB_CONTEXT}")
-                    }
-                    .as_str(),
-                )
+                let mut contexts = format!("{SHORTCUT_CONTEXT} {TAB_CONTEXT}");
+                if !on_button && !self.tabs.is_empty() {
+                    contexts.push_str(&format!(" {SPACE_CONTEXT}"));
+                }
+                if self.mode == Mode::Analyse || self.new_tab_menu_open {
+                    contexts.push_str(&format!(" {ANALYSE_PASTE_CONTEXT}"));
+                }
+                root.key_context(contexts.as_str())
             })
             .child(
                 div()
@@ -700,11 +705,25 @@ impl Render for Workspace {
                     .children(path_bar)
                     .child(
                         div()
+                            .id("workspace-content")
                             .relative()
                             .flex_1()
                             .min_h_0()
                             .w_full()
                             .child(body)
+                            .when(!self.new_tab_menu_open, |area| {
+                                area.on_drop(cx.listener(
+                                    |workspace, files: &gpui::ExternalPaths, window, cx| {
+                                        workspace.drop_analysis_files(
+                                            files,
+                                            imports::FileDropTarget::Workspace,
+                                            window,
+                                            cx,
+                                        );
+                                    },
+                                ))
+                                .child(imports::file_drop_overlay(self.visible_test_positions()))
+                            })
                             .when(self.new_tab_menu_open, |area| {
                                 area.child(self.new_tab_picker(cx))
                             }),
@@ -750,6 +769,7 @@ impl Render for Workspace {
                 }
             }))
             .child(self.toasts(cx))
+            .child(deferred(self.image_import.clone()).with_priority(3))
             .when(client_drawn && !window.is_maximized(), |root| {
                 root.children(resize_handles())
             });
@@ -762,6 +782,9 @@ impl Render for Workspace {
 impl Workspace {
     /// The screen of the active tab.
     fn active_screen(&self) -> AnyElement {
+        if self.tabs.is_empty() {
+            return div().into_any_element();
+        }
         match self.mode {
             Mode::Analyse => self.analyse.clone().into_any_element(),
             Mode::Database => self.database.clone().into_any_element(),
@@ -836,7 +859,7 @@ impl Workspace {
             this.update_search(cx);
         }))
         .on_action(cx.listener(|this, _: &SaveGame, _, cx| {
-            this.analyse.update(cx, |screen, cx| screen.save_game(cx));
+            this.in_analyse(cx, AnalyseScreen::save_game);
         }))
         .on_action(cx.listener(|this, _: &NewGame, window, cx| {
             this.new_tab(Mode::Analyse, window, cx);
@@ -847,9 +870,9 @@ impl Workspace {
             this.new_chess960(random_chess960_number(), window, cx);
         }))
         .on_action(cx.listener(|this, _: &NewTab, window, cx| {
-            let mode = match this.mode {
-                Mode::Play => Mode::Play,
-                Mode::Database => Mode::Database,
+            let mode = match (this.tabs.is_empty(), this.mode) {
+                (false, Mode::Play) => Mode::Play,
+                (false, Mode::Database) => Mode::Database,
                 _ => Mode::Analyse,
             };
             this.new_tab(mode, window, cx);
@@ -865,26 +888,24 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &TabBack, _, cx| this.step_history(true, cx)))
         .on_action(cx.listener(|this, _: &TabForward, _, cx| this.step_history(false, cx)))
         .on_action(cx.listener(|this, _: &OpenGame, window, cx| {
-            this.new_tab(Mode::Analyse, window, cx);
-            this.analyse
-                .update(cx, |screen, cx| screen.open_file(window, cx));
-            this.set_mode(Mode::Analyse, cx);
+            this.open_game_files(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ImportPositionImage, _, cx| {
+            let edit_tab = this.image_edit_target();
+            this.image_import
+                .update(cx, |dialog, cx| dialog.import_image(edit_tab, cx));
         }))
         .on_action(cx.listener(|this, _: &SavePgnAs, _, cx| {
-            this.analyse.update(cx, |screen, cx| screen.save_pgn_as(cx));
+            this.in_analyse(cx, AnalyseScreen::save_pgn_as);
         }))
         .on_action(cx.listener(|this, _: &PasteGame, window, cx| {
-            this.analyse
-                .update(cx, |screen, cx| screen.paste_game(window, cx));
-            this.set_mode(Mode::Analyse, cx);
+            this.paste_analysis(window, cx);
         }))
         .on_action(cx.listener(|this, _: &CopyFen, _, cx| {
-            this.analyse
-                .update(cx, |screen, cx| screen.copy_fen_action(cx));
+            this.in_analyse(cx, AnalyseScreen::copy_fen_action);
         }))
         .on_action(cx.listener(|this, _: &CopyPgn, _, cx| {
-            this.analyse
-                .update(cx, |screen, cx| screen.copy_pgn_action(cx));
+            this.in_analyse(cx, AnalyseScreen::copy_pgn_action);
         }))
     }
 
