@@ -6,7 +6,7 @@ use super::*;
 /// variations left out.
 pub(super) fn import_message(summary: &db::ImportSummary) -> String {
     let mut message = ui::i18n::tf(
-        "Imported {} games, {} with annotations.",
+        "database.import.imported_games_annotations",
         &[
             &format_count(summary.games),
             &format_count(summary.annotated),
@@ -18,14 +18,14 @@ pub(super) fn import_message(summary: &db::ImportSummary) -> String {
     } else if summary.skipped > 1 {
         message.push(' ');
         message.push_str(&ui::i18n::tf(
-            "{} games skipped.",
+            "database.import.games_skipped",
             &[&format_count(summary.skipped)],
         ));
     }
     if summary.variations_dropped > 0 {
         message.push(' ');
         message.push_str(&ui::i18n::tf(
-            "{} variations had illegal moves and were left out.",
+            "database.import.variations_had_illegal_moves_were",
             &[&format_count(summary.variations_dropped)],
         ));
     }
@@ -142,7 +142,7 @@ impl DatabaseScreen {
         let this = cx.entity().downgrade();
         pick_path(
             self.model.clone(),
-            "Import PGN",
+            "common.import_pgn",
             None,
             cx,
             move |path, cx| {
@@ -224,11 +224,11 @@ impl DatabaseScreen {
                 this.importing = None;
                 let message = match &outcome {
                     Ok(summary) if summary.cancelled => ui::i18n::tf(
-                        "Import cancelled after {} games.",
+                        "database.import.import_cancelled_after_games",
                         &[&format_count(summary.games)],
                     ),
                     Ok(summary) => import_message(summary),
-                    Err(err) => format!("{} {err:#}", ui::i18n::t("Import failed:")),
+                    Err(err) => format!("{} {err:#}", ui::i18n::t("database.import.import_failed")),
                 };
                 let dropped = outcome
                     .as_ref()
@@ -241,7 +241,7 @@ impl DatabaseScreen {
                     match dropped {
                         Some(games) => model.toast_with_action(
                             message,
-                            "Show details",
+                            "database.import.show_details",
                             move |_, cx| {
                                 let games = games.clone();
                                 let _ = screen.update(cx, |screen, cx| {
@@ -319,7 +319,7 @@ impl DatabaseScreen {
         let source = choice(
             "import-source",
             [
-                (ImportSource::File, "PGN file"),
+                (ImportSource::File, "database.import.pgn_file"),
                 (ImportSource::Site(Site::Lichess), Site::Lichess.name()),
                 (ImportSource::Site(Site::ChessCom), Site::ChessCom.name()),
             ],
@@ -334,7 +334,7 @@ impl DatabaseScreen {
         let keep_check = check(
             "import-keep-annotations",
             keep,
-            "Keep comments and variations",
+            "database.import.keep_comments_variations",
         )
         .on_change(model.listen_with(move |model, value, _, cx| {
             model.config.import_keep_annotations = value;
@@ -343,7 +343,7 @@ impl DatabaseScreen {
         let mut body = v_flex().px(px(16.)).py(px(14.)).gap(px(10.)).child(
             h_flex()
                 .gap(px(8.))
-                .child(import_label("Source"))
+                .child(import_label("common.source"))
                 .child(source),
         );
         let footer = h_flex()
@@ -356,15 +356,18 @@ impl DatabaseScreen {
             ImportSource::File => {
                 let target = selected_name
                     .clone()
-                    .unwrap_or_else(|| SharedString::from(ui::i18n::t("My games")));
+                    .unwrap_or_else(|| SharedString::from(ui::i18n::t("common.my_games")));
                 body = body
                     .child(
-                        h_flex().gap(px(8.)).child(import_label("Into")).child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(target),
-                        ),
+                        h_flex()
+                            .gap(px(8.))
+                            .child(import_label("database.import.into"))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(target),
+                            ),
                     )
                     .child(keep_check)
                     .child({
@@ -372,25 +375,29 @@ impl DatabaseScreen {
                         check(
                             "import-structure-index",
                             model.read(cx).config.import_structure_index,
-                            "Build structure index",
+                            "database.build_structure_index",
                         )
                         .on_change(move |value, _, cx| {
                             model.edit_config(cx, |config| config.import_structure_index = value)
                         })
                     })
-                    .child(div().text_as(13., T.muted).child(ui::i18n::t(
-                        "Turn this off for very large reference files where size matters.",
-                    )));
+                    .child(
+                        div()
+                            .text_as(13., T.muted)
+                            .child(ui::i18n::t("database.import.turn_off_very_large_reference")),
+                    );
                 let (cancel, choose) = (this.clone(), this.clone());
                 footer
-                    .child(btn("import-cancel", "Cancel").on_click(cancel.listen(
-                        move |screen, _, cx| {
-                            screen.import_dialog = false;
-                            cx.notify();
-                        },
-                    )))
                     .child(
-                        btn("import-choose", "Choose PGN file…")
+                        btn("import-cancel", "common.cancel").on_click(cancel.listen(
+                            move |screen, _, cx| {
+                                screen.import_dialog = false;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        btn("import-choose", "database.import.choose_pgn_file")
                             .primary()
                             .disabled(self.downloading.is_some())
                             .on_click(
@@ -409,9 +416,16 @@ impl DatabaseScreen {
                 }
                 let (close, act) = (this.clone(), this.clone());
                 let running = self.downloading.is_some();
-                let close_button = btn("download-close", if running { "Close" } else { "Cancel" });
+                let close_button = btn(
+                    "download-close",
+                    if running {
+                        "common.close"
+                    } else {
+                        "common.cancel"
+                    },
+                );
                 let close_button = if running {
-                    close_button.tooltip("The download keeps running")
+                    close_button.tooltip("database.import.download_keeps_running")
                 } else {
                     close_button
                 };
@@ -421,7 +435,7 @@ impl DatabaseScreen {
                         cx.notify();
                     })))
                     .child(if running {
-                        btn("download-stop", "Cancel download")
+                        btn("download-stop", "common.cancel_download")
                             .disabled(
                                 self.downloading
                                     .as_ref()
@@ -434,7 +448,7 @@ impl DatabaseScreen {
                                 cx.notify();
                             }))
                     } else {
-                        btn("download-start", "Download games")
+                        btn("download-start", "database.import.download_games")
                             .primary()
                             .disabled(self.importing.is_some())
                             .on_click(
@@ -445,7 +459,7 @@ impl DatabaseScreen {
         };
         Some(dialog(
             "import-dialog",
-            "Import games",
+            "database.import_games",
             480.,
             v_flex().child(body).child(footer).into_any_element(),
             this,
@@ -467,10 +481,14 @@ impl DatabaseScreen {
         let since = choice(
             "download-since",
             [
-                (Since::All, "All", false),
-                (Since::LastYear, "Last year", false),
-                (Since::LastMonth, "Last month", false),
-                (Since::LastUpdate, "Since last update", !has_account),
+                (Since::All, "common.all", false),
+                (Since::LastYear, "database.import.last_year", false),
+                (Since::LastMonth, "database.import.last_month", false),
+                (
+                    Since::LastUpdate,
+                    "database.import.since_last_update",
+                    !has_account,
+                ),
             ],
             if self.download_since == Since::LastUpdate && !has_account {
                 Since::All
@@ -480,7 +498,7 @@ impl DatabaseScreen {
             cx,
             |screen, value| screen.download_since = value,
         );
-        let my_games = SharedString::from(ui::i18n::t("My games"));
+        let my_games = SharedString::from(ui::i18n::t("common.my_games"));
         let into = match selected_name.clone().filter(|name| *name != my_games) {
             Some(name) => choice(
                 "download-into",
@@ -499,25 +517,33 @@ impl DatabaseScreen {
         v_flex()
             .gap(px(10.))
             .child(
-                h_flex().gap(px(8.)).child(import_label("Username")).child(
-                    div()
-                        .w(px(220.))
-                        .child(text_input(&self.download_user).height(32.)),
-                ),
+                h_flex()
+                    .gap(px(8.))
+                    .child(import_label("database.username"))
+                    .child(
+                        div()
+                            .w(px(220.))
+                            .child(text_input(&self.download_user).height(32.)),
+                    ),
             )
             .child(
                 h_flex()
                     .gap(px(8.))
-                    .child(import_label("Since"))
+                    .child(import_label("database.import.since"))
                     .child(since),
             )
-            .child(h_flex().gap(px(8.)).child(import_label("Into")).child(into))
+            .child(
+                h_flex()
+                    .gap(px(8.))
+                    .child(import_label("database.import.into"))
+                    .child(into),
+            )
             .when(site == Site::Lichess, |body| {
                 body.child(
                     check(
                         "download-clocks",
                         self.download_clocks,
-                        "Include clocks and evaluations",
+                        "database.import.include_clocks_evaluations",
                     )
                     .on_change(this.listen_with(
                         move |screen, value, _, cx| {
@@ -528,15 +554,18 @@ impl DatabaseScreen {
                 )
             })
             .child(
-                check("download-is-me", self.download_is_me, "This is my account").on_change(
-                    this.listen_with(move |screen, value, _, cx| {
-                        screen.download_is_me = value;
-                        cx.notify();
-                    }),
-                ),
+                check(
+                    "download-is-me",
+                    self.download_is_me,
+                    "database.import.my_account",
+                )
+                .on_change(this.listen_with(move |screen, value, _, cx| {
+                    screen.download_is_me = value;
+                    cx.notify();
+                })),
             )
             .child(div().text_as(13., T.muted).child(ui::i18n::tf(
-                "Fast connects to {} to fetch the games. Nothing else is sent.",
+                "database.import.fast_connects_fetch_games_nothing",
                 &[site.host()],
             )))
     }
@@ -560,11 +589,11 @@ impl DatabaseScreen {
                     .py(px(14.))
                     .gap(px(4.))
                     .child(div().text_size(px(14.)).child(ui::i18n::tf(
-                        "Replace the games in {} with {}?",
+                        "database.import.replace_games",
                         &[&name, &file.display().to_string()],
                     )))
                     .child(div().text_as(13., T.muted).child(ui::i18n::t(
-                        "Edits and reviews of these games are lost. This cannot be undone.",
+                        "database.import.edits_reviews_games_lost_cannot",
                     ))),
             )
             .child(
@@ -574,19 +603,25 @@ impl DatabaseScreen {
                     .px(px(16.))
                     .py(px(12.))
                     .border_t_as(T.border)
-                    .child(btn("reimport-cancel", "Cancel").on_click(cancel.listen(
-                        move |screen, _, cx| {
-                            screen.confirm_reimport = None;
-                            cx.notify();
-                        },
-                    )))
-                    .child(btn("reimport-confirm", "Re-import").primary().on_click(
-                        confirm.listen(move |screen, _, cx| screen.reimport_confirmed(cx)),
-                    )),
+                    .child(
+                        btn("reimport-cancel", "common.cancel").on_click(cancel.listen(
+                            move |screen, _, cx| {
+                                screen.confirm_reimport = None;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        btn("reimport-confirm", "database.import.re_import")
+                            .primary()
+                            .on_click(
+                                confirm.listen(move |screen, _, cx| screen.reimport_confirmed(cx)),
+                            ),
+                    ),
             );
         Some(dialog(
             "confirm-reimport",
-            "Re-import from file",
+            "database.import.re_import_file",
             460.,
             body.into_any_element(),
             this,
@@ -607,24 +642,18 @@ impl DatabaseScreen {
             .child(
                 div()
                     .text_as(13., T.muted)
-                    .child(ui::i18n::t(
-                        "These games kept their moves, but a variation with an illegal move was left out. Numbers count games in the file from 1.",
-                    )),
+                    .child(ui::i18n::t("database.import.games_kept_their_moves_but")),
             )
-            .child(
-                mono(shown.join(", "))
-                    .text_as(13., T.fg_2),
-            )
+            .child(mono(shown.join(", ")).text_as(13., T.fg_2))
             .when(more > 0, |body| {
-                body.child(
-                    div()
-                        .text_as(13., T.muted)
-                        .child(ui::i18n::tf("and {} more", &[&format_count(more as u64)])),
-                )
+                body.child(div().text_as(13., T.muted).child(ui::i18n::tf(
+                    "database.import.more",
+                    &[&format_count(more as u64)],
+                )))
             });
         Some(dialog(
             "dropped-details",
-            "Variations left out",
+            "database.import.variations_left_out",
             460.,
             body.into_any_element(),
             this,
@@ -652,7 +681,7 @@ impl DatabaseScreen {
                     format_count(importing.progress.games)
                 )))
                 .child(
-                    btn("cancel-import", ui::i18n::t("Cancel"))
+                    btn("cancel-import", ui::i18n::t("common.cancel"))
                         .h(30.)
                         .on_click(this.listen(move |screen, _, _| {
                             if let Some(importing) = &screen.importing {
