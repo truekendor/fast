@@ -406,7 +406,9 @@ failures, active training time, requested/applied grades and before/after cards.
 reject duplicate submission. Failed or revealed attempts schedule Again; hints cap at Hard.
 
 The visible repertoire remains a tree. Reply lookup, card propagation, unique coverage,
-drills, gaps and leak grouping compare full legal-en-passant FEN identity without clocks.
+drills, gaps and leak grouping compare full position identity with legal en passant and without
+clocks. The background leak and book-gap scan builds a repertoire position index once, walks
+each game's moves in order and writes the resulting deviations in one database transaction.
 Legacy path cards are retained in `legacy_cards` when merging schedules. Any-reply practice
 accepts prepared alternatives; every-reply practice asks for the queued answer explicitly.
 

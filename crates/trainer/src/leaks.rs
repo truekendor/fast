@@ -4,6 +4,34 @@ use std::collections::HashMap;
 
 use crate::Repertoire;
 
+mod scan;
+pub use scan::LeakScan;
+
+/// Counts games that played a move and tracks their total score.
+#[derive(Default)]
+struct Tally {
+    games: u32,
+    score: f32,
+}
+
+impl Tally {
+    /// Includes one occurrence of the move in its statistics.
+    fn record(&mut self, score: f32) {
+        self.games += 1;
+        self.score += score;
+    }
+
+    /// Returns the average score when at least one game was recorded.
+    fn average(&self) -> f32 {
+        self.score / self.games as f32
+    }
+
+    /// Returns the average score if any games played the move.
+    fn average_if_played(&self) -> Option<f32> {
+        (self.games != 0).then(|| self.average())
+    }
+}
+
 /// A game reduced to what leak analysis needs. `score` is the user's result (0, 0.5, 1).
 #[derive(Clone, Debug)]
 pub struct GameLine {
@@ -30,18 +58,24 @@ pub struct Leak {
 /// Where a game first leaves the repertoire on the user's own move.
 /// Returns the ply index of the deviating move.
 pub fn deviation(repertoire: &Repertoire, sans: &[String], user_white: bool) -> Option<usize> {
-    if repertoire.white != user_white {
+    let matches_repertoire_color = user_white == repertoire.white;
+
+    if !matches_repertoire_color {
         return None;
     }
+
     for (ply, san) in sans.iter().enumerate() {
         let path = &sans[..ply];
         let Some(moves) = repertoire.moves_after(path) else {
             continue;
         };
+
         if moves.is_empty() {
             continue;
         }
+
         let clean = san.trim_end_matches(['+', '#']);
+
         if !moves.iter().any(|node| node.san == clean) {
             let user_move = (ply % 2 == 0) == user_white;
             if user_move {
@@ -54,38 +88,39 @@ pub fn deviation(repertoire: &Repertoire, sans: &[String], user_white: bool) -> 
 
 /// Groups deviations, most frequent first (ties by earlier move).
 pub fn find_leaks(repertoire: &Repertoire, games: &[GameLine]) -> Vec<Leak> {
-    #[derive(Default)]
-    struct Tally {
-        games: u32,
-        score: f32,
-    }
     let mut leaks: HashMap<(String, String), Tally> = HashMap::new();
     let mut followed: HashMap<(String, String), Tally> = HashMap::new();
     let mut paths = HashMap::new();
+
     for game in games {
         let deviated = deviation(repertoire, &game.sans, game.user_white);
+
         if let Some(ply) = deviated {
             let key = Repertoire::position_key(&game.sans[..ply]).unwrap_or_default();
+
             paths
                 .entry(key.clone())
                 .or_insert_with(|| game.sans[..ply].to_vec());
-            let tally = leaks.entry((key, game.sans[ply].clone())).or_default();
-            tally.games += 1;
-            tally.score += game.score;
+
+            leaks
+                .entry((key, game.sans[ply].clone()))
+                .or_default()
+                .record(game.score);
         }
-        // Record the moves followed in book before any deviation.
-        let end = deviated.unwrap_or(game.sans.len());
-        for ply in 0..end {
-            let tally = followed
+
+        let plies_before_deviation = deviated.unwrap_or(game.sans.len());
+
+        for ply in 0..plies_before_deviation {
+            followed
                 .entry((
                     Repertoire::position_key(&game.sans[..ply]).unwrap_or_default(),
                     game.sans[ply].clone(),
                 ))
-                .or_default();
-            tally.games += 1;
-            tally.score += game.score;
+                .or_default()
+                .record(game.score);
         }
     }
+
     let mut out: Vec<Leak> = leaks
         .into_iter()
         .map(|((key, played), tally)| {
@@ -94,13 +129,15 @@ pub fn find_leaks(repertoire: &Repertoire, games: &[GameLine]) -> Vec<Leak> {
                 .moves_after(&path)
                 .and_then(|moves| moves.first().copied())
                 .map(|node| node.san.clone());
+
             let prepared_score = prepared.as_ref().and_then(|san| {
                 followed
                     .get(&(key.clone(), san.clone()))
-                    .map(|tally| tally.score / tally.games as f32)
+                    .and_then(Tally::average_if_played)
             });
+
             Leak {
-                score: tally.score / tally.games as f32,
+                score: tally.average(),
                 games: tally.games,
                 path,
                 played,
@@ -109,12 +146,8 @@ pub fn find_leaks(repertoire: &Repertoire, games: &[GameLine]) -> Vec<Leak> {
             }
         })
         .collect();
-    out.sort_by(|a, b| {
-        b.games
-            .cmp(&a.games)
-            .then(a.path.len().cmp(&b.path.len()))
-            .then(a.played.cmp(&b.played))
-    });
+
+    sort_leaks(&mut out);
     out
 }
 
@@ -126,37 +159,79 @@ pub struct BookGap {
     pub games: u32,
 }
 
+impl BookGap {
+    /// Keeps the first path that reached this gap.
+    fn new(path: &[String]) -> Self {
+        Self {
+            path: path.to_vec(),
+            games: 0,
+        }
+    }
+
+    /// Counts one more game that reached this gap.
+    fn record_game(&mut self) {
+        self.games += 1;
+    }
+}
+
 /// Lines where the book ran out because of the opponent's move, most frequent first.
 pub fn find_book_gaps(repertoire: &Repertoire, games: &[GameLine]) -> Vec<BookGap> {
-    let mut gaps: HashMap<String, (Vec<String>, u32)> = HashMap::new();
+    let mut gaps: HashMap<String, BookGap> = HashMap::new();
     for game in games {
-        if game.user_white != repertoire.white {
+        let matches_repertoire_color = game.user_white == repertoire.white;
+
+        if !matches_repertoire_color {
             continue;
         }
+
         for ply in 0..game.sans.len() {
             let Some(moves) = repertoire.moves_after(&game.sans[..ply]) else {
                 break;
             };
+
             let clean = game.sans[ply].trim_end_matches(['+', '#']);
+
             if moves.iter().any(|node| node.san == clean) {
                 continue;
             }
+
             let opponent_move = (ply % 2 == 0) != game.user_white;
-            if moves.is_empty() && opponent_move {
-                let path = game.sans[..=ply].to_vec();
-                if let Some(key) = Repertoire::position_key(&path) {
-                    gaps.entry(key).or_insert_with(|| (path, 0)).1 += 1;
+            let is_gap = moves.is_empty() && opponent_move;
+
+            if is_gap {
+                let path = &game.sans[..=ply];
+
+                if let Some(key) = Repertoire::position_key(path) {
+                    gaps.entry(key)
+                        .or_insert_with(|| BookGap::new(path))
+                        .record_game();
                 }
             }
+
             break;
         }
     }
-    let mut out: Vec<BookGap> = gaps
-        .into_iter()
-        .map(|(_, (path, games))| BookGap { path, games })
-        .collect();
-    out.sort_by(|a, b| b.games.cmp(&a.games).then(a.path.cmp(&b.path)));
+
+    let mut out: Vec<BookGap> = gaps.into_values().collect();
+
+    sort_gaps(&mut out);
+
     out
+}
+
+/// Ranks leaks by frequency, move number and the move played.
+fn sort_leaks(leaks: &mut [Leak]) {
+    leaks.sort_by(|a, b| {
+        b.games
+            .cmp(&a.games)
+            .then(a.path.len().cmp(&b.path.len()))
+            .then(a.played.cmp(&b.played))
+    });
+}
+
+/// Ranks gaps by frequency, then by their representative line.
+fn sort_gaps(gaps: &mut [BookGap]) {
+    gaps.sort_by(|a, b| b.games.cmp(&a.games).then(a.path.cmp(&b.path)));
 }
 
 #[cfg(test)]
@@ -245,5 +320,33 @@ mod tests {
         assert!((leaks[0].score - 0.5).abs() < f32::EPSILON);
         assert_eq!(leaks[0].prepared.as_deref(), Some("Nf3"));
         assert!((leaks[0].prepared_score.unwrap() - 0.75).abs() < f32::EPSILON);
+    }
+
+    /// The one-pass scan preserves first deviations, transpositions and prepared scores.
+    #[test]
+    fn scan_matches_the_legacy_results_across_transpositions() {
+        let mut rep = Repertoire::new("r", true);
+        rep.add_line(&["Nf3", "Nf6", "g3", "g6", "Bg2"]).unwrap();
+        rep.add_line(&["g3", "g6", "Nf3", "Nf6", "d3"]).unwrap();
+        rep.add_line(&["e4", "e5", "Nf3"]).unwrap();
+        let games = [
+            line("g3 g6 Nf3 Nf6 a3", true, 0.0),
+            line("Nf3 g6 g3 Nf6 a3", true, 0.5),
+            line("Nf3 Nf6 g3 g6 a3", true, 0.5),
+            line("Nf3 Nf6 g3 g6 Bg2 Bg7", true, 1.0),
+            line("Nf3 Nf6 g3 g6 Bg2 Bg7", false, 0.0),
+            line("Nf3 Nf6 g3 g6 d3 Bg7", true, 1.0),
+            line("g3 g6 Nf3 Nf6 d3 Bg7", true, 1.0),
+            line("e4 e5 Nf3 d6", true, 1.0),
+        ];
+        let expected = (find_leaks(&rep, &games), find_book_gaps(&rep, &games));
+        let mut scan = LeakScan::new(&rep);
+        for game in &games {
+            assert_eq!(
+                scan.record(&game.sans, game.user_white, game.score),
+                deviation(&rep, &game.sans, game.user_white)
+            );
+        }
+        assert_eq!(scan.finish(), expected);
     }
 }

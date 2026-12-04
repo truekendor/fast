@@ -594,7 +594,8 @@ fn identity(pos: &Chess) -> String {
 
 const MAX_ROW_PLIES: usize = 6;
 
-fn clean(san: &str) -> &str {
+/// Strips suffixes that do not distinguish moves in the repertoire tree.
+pub(super) fn clean(san: &str) -> &str {
     san.trim_end_matches(['+', '#', '!', '?'])
 }
 

@@ -7,16 +7,15 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::Result;
-use chess_core::notation::numbered;
 use db::{Database, NoteStore};
 use engine::{EngineConfig, EngineId, EngineManager, EngineStatus};
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, PathPromptOptions, SharedString, Task,
 };
-use trainer::{BookGap, GameLine, Leak, Repertoire, deviation, find_book_gaps, find_leaks};
+use trainer::{BookGap, Leak, Repertoire};
 
 use crate::config::{Config, Paths};
+use crate::leak_refresh::compute_leaks;
 
 /// One database file known to the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -841,46 +840,20 @@ fn file_key(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Writes each game's deviation into the database and summarises the leaks.
-pub fn compute_leaks(
-    path: &Path,
-    players: &[String],
-    repertoire: &Repertoire,
-) -> Result<(Vec<Leak>, Vec<BookGap>)> {
-    let mut database = Database::open(path)?;
-    let lines = database.player_lines(players)?;
-    database.in_transaction(|db| {
-        for (id, sans, white, _) in &lines {
-            let left = deviation(repertoire, sans, *white)
-                .map(|ply| numbered(ply as u32 + 1, sans[ply].trim_end_matches(['+', '#'])));
-            db.set_left_rep(*id, left.as_deref())?;
-        }
-        Ok(())
-    })?;
-    let games: Vec<GameLine> = lines
-        .into_iter()
-        .map(|(_, sans, user_white, score)| GameLine {
-            sans,
-            user_white,
-            score,
-        })
-        .collect();
-    Ok((
-        find_leaks(repertoire, &games),
-        find_book_gaps(repertoire, &games),
-    ))
-}
-
 /// A sensible display name and version from an engine's self-reported id.
 pub fn split_engine_name(id_name: &str, fallback: &str) -> (String, String) {
     let text = id_name.trim();
     if text.is_empty() {
         return (fallback.to_owned(), String::new());
     }
+
     match text.split_once(' ') {
         Some((name, rest)) => {
             let version = rest.split_ascii_whitespace().next().unwrap_or("");
-            if version.starts_with(|c: char| c.is_ascii_digit()) || version.starts_with("dev") {
+            let looks_like_version =
+                version.starts_with(|c: char| c.is_ascii_digit()) || version.starts_with("dev");
+
+            if looks_like_version {
                 (name.to_owned(), version.to_owned())
             } else {
                 (text.to_owned(), String::new())

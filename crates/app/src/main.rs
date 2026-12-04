@@ -23,6 +23,7 @@ mod file_dialog;
 mod format;
 mod game_download;
 mod kibitz;
+mod leak_refresh;
 mod licenses;
 mod live;
 mod model;
