@@ -144,7 +144,7 @@ impl<'a> LeakScan<'a> {
 
         let mut gaps: Vec<BookGap> = self.gaps.into_values().collect();
 
-        super::sort_gaps(&mut gaps);
+        BookGap::sort(&mut gaps);
 
         (leaks, gaps)
     }

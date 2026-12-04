@@ -172,6 +172,11 @@ impl BookGap {
     fn record_game(&mut self) {
         self.games += 1;
     }
+
+    /// Ranks gaps by frequency, then by their representative line.
+    fn sort(gaps: &mut [Self]) {
+        gaps.sort_by(|a, b| b.games.cmp(&a.games).then(a.path.cmp(&b.path)));
+    }
 }
 
 /// Lines where the book ran out because of the opponent's move, most frequent first.
@@ -214,7 +219,7 @@ pub fn find_book_gaps(repertoire: &Repertoire, games: &[GameLine]) -> Vec<BookGa
 
     let mut out: Vec<BookGap> = gaps.into_values().collect();
 
-    sort_gaps(&mut out);
+    BookGap::sort(&mut out);
 
     out
 }
@@ -227,11 +232,6 @@ fn sort_leaks(leaks: &mut [Leak]) {
             .then(a.path.len().cmp(&b.path.len()))
             .then(a.played.cmp(&b.played))
     });
-}
-
-/// Ranks gaps by frequency, then by their representative line.
-fn sort_gaps(gaps: &mut [BookGap]) {
-    gaps.sort_by(|a, b| b.games.cmp(&a.games).then(a.path.cmp(&b.path)));
 }
 
 #[cfg(test)]
